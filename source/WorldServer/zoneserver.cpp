@@ -2839,6 +2839,19 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 		float chancedrop = 0;
 		float chancetally = 0;
 		float droptally = 0;
+		float table_chance_multiplier = rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootChanceMultiplier)->GetFloat();
+		if (npc->GetLootTier() > 0)
+			table_chance_multiplier *= rule_manager.GetZoneRule(GetZoneID(), R_Loot, NamedLootChanceMultiplier)->GetFloat();
+		float rare_weight_multiplier = rule_manager.GetZoneRule(GetZoneID(), R_Loot, RareLootWeightMultiplier)->GetFloat();
+		auto drop_weight = [rare_weight_multiplier](LootDrop* loot_drop) {
+			float weight = loot_drop->probability;
+			if (rare_weight_multiplier != 1.0f) {
+				Item* loot_item = master_item_list.GetItem(loot_drop->item_id);
+				if (loot_item && loot_item->details.tier >= ITEM_TAG_LEGENDARY)
+					weight *= rare_weight_multiplier;
+			}
+			return weight;
+		};
 		// the following loop,loops through each table
 		for(loot_list_itr = loot_tables.begin(); loot_list_itr != loot_tables.end(); loot_list_itr++){
 			table = GetLootTable(*loot_list_itr);
@@ -2863,7 +2876,10 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 					//LogWrite(PLAYER__DEBUG, 0, "Player", "Table Chance: '%f'", chancetable);
 					float droppercenttotal = 0;
 					//--------------------------------------------------------------------------------------------------------------------------------------------------------------
-					if (table->lootdrop_probability == 100 || table->lootdrop_probability >= chancetable) {
+					float table_probability = table->lootdrop_probability;
+					if (table_probability < 100 && table_chance_multiplier != 1.0f)
+						table_probability = std::min(100.0f, table_probability * table_chance_multiplier);
+					if (table_probability >= 100 || table_probability >= chancetable) {
 
 						//LogWrite(PLAYER__DEBUG, 0, "Player", "Probability:%f  Table Chance: '%f'", table->lootdrop_probability, chancetable);
 						loot_drops = GetLootDrops(*loot_list_itr);
@@ -2876,7 +2892,7 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 							int16 IC = 0;
 							for (loot_drop_itr = loot_drops->begin(); loot_drop_itr != loot_drops->end(); loot_drop_itr++) {
 								drop = *loot_drop_itr;
-								droppercenttotal += drop->probability;
+								droppercenttotal += drop_weight(drop);
 							}
 
 							
@@ -2922,10 +2938,11 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 
 								if (droppercenttotal >= 100)
 									droppercenttotal = 100;
-								chancedroptally += 100 / droppercenttotal * drop->probability;
+								float weight = drop_weight(drop);
+								chancedroptally += 100 / droppercenttotal * weight;
 								//chancedrop = static_cast <float> (rand()) / (static_cast <float> (RAND_MAX / 100));
 								//LogWrite(PLAYER__DEBUG, 0, "Player", "Loot drop: '%i'     Chance: %f    Prob tally:  %f  min: %f", drop, chancedrop, chancedroptally, chancedroptally - drop->probability);
-								if ((chancedroptally == 100) || ((chancedroptally >= chancedrop) && (chancedroptally - (100 / droppercenttotal * drop->probability)) <= chancedrop)) {
+								if ((chancedroptally == 100) || ((chancedroptally >= chancedrop) && (chancedroptally - (100 / droppercenttotal * weight)) <= chancedrop)) {
 
 									//LogWrite(PLAYER__DEBUG, 0, "Player", "Loot drop: '%i'     Chance: %f    Prob:  %f  We have a loot drop winner", drop, chancedrop, chancedroptally);
 									count++;

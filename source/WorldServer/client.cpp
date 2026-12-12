@@ -3025,6 +3025,8 @@ bool Client::HandleLootItem(Spawn* entity, Item* item, Spawn* target, bool overr
 				guild->SendMessageToGuild(type, "%s has looted the %s %s", lootingPlayer->GetName(), adjective, item->CreateItemLink(GetVersion()).c_str());
 			}
 			
+			database.SaveLootHistory(lootingPlayer, entity, item->details.item_id, item->details.count, 0);
+
 			lootingClient->CheckPlayerQuestsItemUpdate(item);
 				
 			if (item->GetItemScript() && lua_interface)
@@ -6064,6 +6066,7 @@ void Client::SendLootResponsePacket(int32 total_coins, vector<Item*>* items, Spa
 	}
 	if (total_coins > 0) {
 		player->AddCoins(total_coins);
+		database.SaveLootHistory(player, entity, 0, 0, total_coins);
 		//PlaySound("coin_cha_ching");
 		string message = "";
 		if (entity->GetHP() == 0) {
@@ -6313,8 +6316,10 @@ bool Client::LootSpawnByMethod(Spawn* entity) {
 						}
 						else if (split_coin_per_player > 0) {
 							coin_recv = split_coin_per_player;
-							player->AddCoins(split_coin_per_player);
+							((Player*)member)->AddCoins(split_coin_per_player);
 						}
+						if (coin_recv)
+							database.SaveLootHistory((Player*)member, entity, 0, 0, coin_recv);
 						if (coin_recv && ((Player*)member)->GetClient()) {
 							((Player*)member)->GetClient()->Message(CHANNEL_MONEY_SPLIT, "Your share of %s from the corpse of %s is %s.", GetCoinMessage(total_coins).c_str(), entity->GetLootName(), GetCoinMessage(coin_recv).c_str());
 						}

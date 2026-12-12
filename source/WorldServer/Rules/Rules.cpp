@@ -381,6 +381,10 @@ void RuleManager::Init()
 	RULE_INIT(R_Loot, AllowChestUnlockByTrapTime, "1"); // when set to 1 we will allow unlocking the chest to all players after the trap is triggered (or chest is open) and period ChestUnlockedTimeTrap elapsed
 	RULE_INIT(R_Loot, SkipLootGrayMob, "1");
 	RULE_INIT(R_Loot, LootDistributionTime, "120"); // time in seconds that we allow the group to determine their loot decision (lotto/need/greed/decline).
+	RULE_INIT(R_Loot, LootChanceMultiplier, "1.0"); // multiplies each loot table's lootdrop_probability (capped at 100) for NPCs in the zone
+	RULE_INIT(R_Loot, NamedLootChanceMultiplier, "1.0"); // extra multiplier on top of LootChanceMultiplier for NPCs with a loot tier above 0
+	RULE_INIT(R_Loot, RareLootWeightMultiplier, "1.0"); // multiplies the drop weight of legendary and better items inside a loot table
+	RULE_INIT(R_Loot, LogLootHistory, "0"); // 1 = record every looted item and coin in character_loot_history
 
 	RULE_INIT(R_Spells, NoInterruptBaseChance, "50");
 	RULE_INIT(R_Spells, EnableFizzleSpells, "1"); // enables/disables the 'fizzling' of spells based on can_fizzle in the spells table.  This also enables increasing specialized skills for classes based on spells/abilities.

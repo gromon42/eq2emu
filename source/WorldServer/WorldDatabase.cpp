@@ -6946,6 +6946,29 @@ void WorldDatabase::SaveCharacterHistory(Player* player, int8 type, int8 subtype
 		player->GetCharacterID(), str_type.c_str(), str_subtype.c_str(), value, value2, getSafeEscapeString(location).c_str(), event_date);
 }
 
+void WorldDatabase::SaveLootHistory(Player* player, Spawn* source, int32 item_id, int16 item_count, int64 coin) {
+	if (!player || !rule_manager.GetGlobalRule(R_Loot, LogLootHistory)->GetBool())
+		return;
+
+	std::string source_name;
+	std::string container;
+	if (source) {
+		if (source->GetChestDropTime()) {
+			source_name = source->GetLootName();
+			container = source->GetName();
+		}
+		else {
+			source_name = source->GetName();
+		}
+	}
+
+	Query query;
+	query.AddQueryAsync(player->GetCharacterID(), this, Q_INSERT,
+		"INSERT INTO character_loot_history (char_id, item_id, item_count, coin, source_name, container, zone_id) VALUES (%u, %u, %u, %llu, '%s', '%s', %u)",
+		player->GetCharacterID(), item_id, item_count, (unsigned long long)coin,
+		getSafeEscapeString(source_name.c_str()).c_str(), getSafeEscapeString(container.c_str()).c_str(), player->GetZoneID());
+}
+
 void WorldDatabase::LoadTransportMaps(ZoneServer* zone) {
 	int32 total = 0;
 
