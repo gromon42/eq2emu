@@ -24,7 +24,7 @@
 
 extern RuleManager rule_manager;
 
-void WorldDatabase::LoadGlobalRuleSet() {
+int32 WorldDatabase::LoadGlobalRuleSet() {
 	Query query;
 	MYSQL_ROW row;
 	MYSQL_RES *res;
@@ -44,6 +44,7 @@ void WorldDatabase::LoadGlobalRuleSet() {
 	else if(rule_set_id == 0)
 		LogWrite(RULESYS__ERROR, 0, "Rules", "Variables table is missing default_ruleset_id variable name, this means the global rules will be code-default, database entries not used.  Use query such as \"insert into variables set variable_name='default_ruleset_id',variable_value='1',comment='Default ruleset';\" to resolve.");
 
+	return rule_set_id;
 }
 
 void WorldDatabase::LoadRuleSets(bool reload) {
@@ -61,6 +62,7 @@ void WorldDatabase::LoadRuleSets(bool reload) {
 	res = query.RunQuery2(Q_SELECT,	"SELECT `ruleset_id`,`ruleset_name`\n"
 									"FROM `rulesets`\n"
 									"WHERE `ruleset_active`>0");
+	vector<RuleSet*> loaded_sets;
 	if (res) {
 		while ((row = mysql_fetch_row(res))) {
 			rule_set = new RuleSet();
@@ -70,6 +72,7 @@ void WorldDatabase::LoadRuleSets(bool reload) {
 			{
 				LogWrite(RULESYS__DEBUG, 5, "Rules", "\t\tLoading rule set '%s' (%u)", rule_set->GetName(), rule_set->GetID());
 				LoadRuleSetDetails(rule_set);
+				loaded_sets.push_back(rule_set);
 			}
 			else {
 				LogWrite(RULESYS__ERROR, 0, "Rules", "Unable to add rule set '%s'. A ruleset with ID %u already exists.", rule_set->GetName(), rule_set->GetID());
@@ -80,7 +83,26 @@ void WorldDatabase::LoadRuleSets(bool reload) {
 
 	LogWrite(RULESYS__DEBUG, 3, "Rules", "--Loaded %u Rule Sets", rule_manager.GetNumRuleSets());
 	
-	LoadGlobalRuleSet();
+	int32 global_rule_set_id = LoadGlobalRuleSet();
+
+	// Zone rule sets only list what differs from the default rule set: build them on top of it.
+	if (global_rule_set_id > 0) {
+		for (RuleSet* zone_rule_set : loaded_sets) {
+			if (zone_rule_set->GetID() != global_rule_set_id)
+				LoadRuleSetDetails(zone_rule_set);
+		}
+	}
+
+	// Flush() cleared the zone to rule set links: restore them so running zones keep their rules.
+	if (reload) {
+		res = query.RunQuery2(Q_SELECT, "SELECT `id`, `ruleset_id` FROM `zones` WHERE `ruleset_id` > 0");
+		if (res) {
+			while ((row = mysql_fetch_row(res))) {
+				if (!rule_manager.SetZoneRuleSet(atoul(row[0]), atoul(row[1])))
+					LogWrite(RULESYS__ERROR, 0, "Rules", "Error setting rule set %s for zone %s. That rule set does not exist.", row[1], row[0]);
+			}
+		}
+	}
 }
 
 void WorldDatabase::LoadRuleSetDetails(RuleSet *rule_set) {

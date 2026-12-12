@@ -520,7 +520,7 @@ public:
 	void	LoadTradeskillEvents();
 
 	/* Rules */
-	void LoadGlobalRuleSet();
+	int32 LoadGlobalRuleSet();
 	void LoadRuleSets(bool reload=false);
 	void LoadRuleSetDetails(RuleSet *rule_set);
 
