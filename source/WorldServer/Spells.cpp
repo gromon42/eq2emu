@@ -2365,7 +2365,11 @@ vector<Spell*>* MasterSpellList::GetSpellListByAdventureClass(int8 class_id, dou
 	for(iter = class_spell_list[class_id].begin();iter != class_spell_list[class_id].end(); iter++){
 		for(iter2 = iter->second.begin();iter2 != iter->second.end(); iter2++){
 			spell = iter2->second;
-			if(iter2->first <= max_tier && spell && spell->GetSpellData()->given_by_type != GivenByType::GivenBy_SpellScroll && 
+			// Tiers are sorted, so begin() is the lowest one. A class spell whose lowest tier is above
+			// max_tier (e.g. Tracking starts at Adept I) would otherwise never be granted.
+			bool lowest_class_tier = (iter2 == iter->second.begin() && spell &&
+				spell->GetSpellData()->given_by_type == GivenByType::GivenBy_Class);
+			if((iter2->first <= max_tier || lowest_class_tier) && spell && spell->GetSpellData()->given_by_type != GivenByType::GivenBy_SpellScroll && 
 				spell->GetSpellData()->given_by_type != GivenByType::GivenBy_TradeskillClass){
 				levels = spell->GetSpellLevels();
 				for(level_itr = levels->begin(); level_itr != levels->end(); level_itr++){
