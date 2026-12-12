@@ -1978,6 +1978,8 @@ public:
 
 	bool IsAggroed();
 	void SendHatedByList(Client* client);
+	// Removes this entity from the hate list of every NPC that currently hates it.
+	void ClearHateFromHaters();
 
 	Mutex	MCommandMutex;
 

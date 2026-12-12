@@ -7536,6 +7536,11 @@ int EQ2Emu_lua_ClearHate(lua_State* state) {
 		return 0;
 	}
 	if (!spawn->IsNPC()) {
+		// ClearHate(entity) on a player or other non-NPC drops it from every hate list it is on (feign death).
+		if (spawn->IsEntity() && !hated) {
+			((Entity*)spawn)->ClearHateFromHaters();
+			return 0;
+		}
 		lua_interface->LogError("%s: LUA ClearHate command error: spawn is not NPC", lua_interface->GetScriptName(state));
 		return 0;
 	}
