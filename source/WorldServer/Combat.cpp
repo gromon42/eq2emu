@@ -1674,15 +1674,13 @@ void Entity::SetAttackDelay(bool primary, bool ranged) {
 }
 
 float Entity::CalculateAttackSpeedMod(){
-	float aspeed = info_struct.get_attackspeed();
-	
-	if(aspeed > 0) {
-		if (aspeed <= 100)
-			return (aspeed / 100 + 1);
-		else if (aspeed <= 200)
-			return 2.25;
-	}
-	return 1;
+	// Haste from spells and items lands in haste; attackspeed is only set from Lua.
+	// Swing rate scales with (1 + haste%): slows (negative haste) stack and lower it the same way.
+	// Haste is capped at 125% (delay / 2.25); slows stop at 75% so the delay never exceeds 4x.
+	float aspeed = info_struct.get_haste() + info_struct.get_attackspeed();
+	aspeed = std::clamp(aspeed, -75.0f, 125.0f);
+
+	return 1.0f + aspeed / 100.0f;
 }
 
 void Entity::AddProc(int8 type, float chance, Item* item, LuaSpell* spell, int8 damage_type, int8 hp_ratio, bool below_health, bool target_health, bool extended_version) {

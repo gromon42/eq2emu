@@ -577,15 +577,14 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		packet->setDataByName("melee_sec_dmg_max", player->GetSecondaryWeaponMaxDamage());// dov confirmed // this is off when using 2 handed weapon
 		packet->setDataByName("ranged_dmg_min", player->GetRangedWeaponMinDamage());// dov confirmed
 		packet->setDataByName("ranged_dmg_max", player->GetRangedWeaponMaxDamage());// dov confirmed
-		if (info_struct->get_attackspeed() > 0) {
-			packet->setDataByName("melee_pri_delay", (((float)player->GetPrimaryWeaponDelay() * 1.33) / player->CalculateAttackSpeedMod()) * .001);// dov confirmed
-			packet->setDataByName("melee_sec_delay", (((float)player->GetSecondaryWeaponDelay() * 1.33) / player->CalculateAttackSpeedMod()) * .001);// dov confirmed
-			packet->setDataByName("ranged_delay", (((float)player->GetRangeWeaponDelay() * 1.33) / player->CalculateAttackSpeedMod()) * .001);// dov confirmed
-		}
-		else {
-			packet->setDataByName("melee_pri_delay", (float)player->GetPrimaryWeaponDelay() * .001);// dov confirmed
-			packet->setDataByName("melee_sec_delay", (float)player->GetSecondaryWeaponDelay() * .001);// dov confirmed
-			packet->setDataByName("ranged_delay", (float)player->GetRangeWeaponDelay() * .001);// dov confirmed
+		{
+			// Same delays as Entity::SetAttackDelay uses for the actual swings.
+			float attack_speed_mod = player->CalculateAttackSpeedMod();
+			float melee_mod = player->IsDualWield() ? 1.33f : 1.0f;
+
+			packet->setDataByName("melee_pri_delay", (((float)player->GetPrimaryWeaponDelay() * melee_mod) / attack_speed_mod) * .001);// dov confirmed
+			packet->setDataByName("melee_sec_delay", (((float)player->GetSecondaryWeaponDelay() * melee_mod) / attack_speed_mod) * .001);// dov confirmed
+			packet->setDataByName("ranged_delay", ((float)player->GetRangeWeaponDelay() / attack_speed_mod) * .001);// dov confirmed
 		}
 
 		packet->setDataByName("ability_mod_pve", info_struct->get_ability_modifier());// dov confirmed
