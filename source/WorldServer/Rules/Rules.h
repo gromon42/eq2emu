@@ -260,6 +260,10 @@ enum RuleType {
 
 	SkipLootGrayMob,
 	LootDistributionTime,
+	LootChanceMultiplier,
+	NamedLootChanceMultiplier,
+	RareLootWeightMultiplier,
+	LogLootHistory,
 	DiscordEnabled,
 	DiscordWebhookURL,
 	DiscordBotToken,

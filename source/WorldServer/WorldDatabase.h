@@ -550,6 +550,7 @@ public:
 
 	/* Character History */
 	void				SaveCharacterHistory(Player* player, int8 type, int8 subtype, int32 value, int32 value2, char* location, int32 event_date);
+	void				SaveLootHistory(Player* player, Spawn* source, int32 item_id, int16 item_count, int64 coin);
 
 	/* Housing */
 	void				LoadHouseZones();
