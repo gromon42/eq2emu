@@ -4351,9 +4351,8 @@ bool Player::AddXP(int32 xp_amount){
 		}
 		int32 prev_xp_amount = xp_amount;
 		xp_amount -= GetNeededXP() - GetXP();
-		if(GetClient()->ChangeLevel(GetLevel(), GetLevel()+1, prev_xp_amount))
-			SetLevel(GetLevel() + 1);
-		else {
+		// ChangeLevel sets the new level itself when it succeeds.
+		if(!GetClient()->ChangeLevel(GetLevel(), GetLevel()+1, prev_xp_amount)) {
 			SetXP(GetXP() + prev_xp_amount);
 			SetCharSheetChanged(true);	
 			return false;
@@ -4406,8 +4405,8 @@ bool Player::AddTSXP(int32 xp_amount){
 		}
 		int32 prev_xp_amount = xp_amount;
 		xp_amount -= GetNeededTSXP() - GetTSXP();
-		if(GetClient()->ChangeTSLevel(GetLevel(), GetLevel()+1, prev_xp_amount)) {
-			SetTSLevel(GetTSLevel() + 1);
+		// ChangeTSLevel sets the new tradeskill level itself when it succeeds.
+		if(GetClient()->ChangeTSLevel(GetTSLevel(), GetTSLevel()+1, prev_xp_amount)) {
 			SetTSXP(0);
 			SetNeededTSXP();
 		}
