@@ -4023,6 +4023,23 @@ bool Entity::IsAggroed() {
 	return (bool)GetInfoStruct()->get_engaged_encounter();
 }
 
+void Entity::ClearHateFromHaters() {
+	MHatedBy.lock();
+	set<int32> hatedByCopy(HatedBy);
+	MHatedBy.unlock();
+
+	if (!GetZone()) {
+		return;
+	}
+
+	for (int32 id : hatedByCopy) {
+		Spawn* spawn = GetZone()->GetSpawnByID(id);
+		if (spawn && spawn->IsNPC() && ((NPC*)spawn)->Brain()) {
+			((NPC*)spawn)->Brain()->ClearHate(this);
+		}
+	}
+}
+
 void Entity::SendHatedByList(Client* client) {
 	set<int32>::iterator itr;
 	MHatedBy.lock();
