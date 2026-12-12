@@ -6313,7 +6313,7 @@ bool Client::LootSpawnByMethod(Spawn* entity) {
 						}
 						else if (split_coin_per_player > 0) {
 							coin_recv = split_coin_per_player;
-							player->AddCoins(split_coin_per_player);
+							((Player*)member)->AddCoins(split_coin_per_player);
 						}
 						if (coin_recv && ((Player*)member)->GetClient()) {
 							((Player*)member)->GetClient()->Message(CHANNEL_MONEY_SPLIT, "Your share of %s from the corpse of %s is %s.", GetCoinMessage(total_coins).c_str(), entity->GetLootName(), GetCoinMessage(coin_recv).c_str());
