@@ -4351,9 +4351,8 @@ bool Player::AddXP(int32 xp_amount){
 		}
 		int32 prev_xp_amount = xp_amount;
 		xp_amount -= GetNeededXP() - GetXP();
-		if(GetClient()->ChangeLevel(GetLevel(), GetLevel()+1, prev_xp_amount))
-			SetLevel(GetLevel() + 1);
-		else {
+		// ChangeLevel sets the new level itself when it succeeds.
+		if(!GetClient()->ChangeLevel(GetLevel(), GetLevel()+1, prev_xp_amount)) {
 			SetXP(GetXP() + prev_xp_amount);
 			SetCharSheetChanged(true);	
 			return false;
