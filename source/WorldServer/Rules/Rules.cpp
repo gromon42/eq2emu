@@ -379,6 +379,7 @@ void RuleManager::Init()
 	RULE_INIT(R_Loot, AllowChestUnlockByDropTime, "1"); // when set to 1 we will start a countdown timer to allow anyone to loot once ChestUnlockedTimeDrop elapsed
 	RULE_INIT(R_Loot, ChestUnlockedTimeTrap, "600"); // time in seconds, 10 minutes by default
 	RULE_INIT(R_Loot, AllowChestUnlockByTrapTime, "1"); // when set to 1 we will allow unlocking the chest to all players after the trap is triggered (or chest is open) and period ChestUnlockedTimeTrap elapsed
+	RULE_INIT(R_Loot, SpellScrollsForLooterClasses, "0"); // 1 = on a kill, swap spell scrolls no looter (killer or group members in the zone) can use for ones from the same loot table they can use
 	RULE_INIT(R_Loot, SkipLootGrayMob, "1");
 	RULE_INIT(R_Loot, LootDistributionTime, "120"); // time in seconds that we allow the group to determine their loot decision (lotto/need/greed/decline).
 	RULE_INIT(R_Loot, LootChanceMultiplier, "1.0"); // multiplies each loot table's lootdrop_probability (capped at 100) for NPCs in the zone

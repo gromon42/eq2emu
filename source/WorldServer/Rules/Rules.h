@@ -258,6 +258,7 @@ enum RuleType {
 
 	DatabaseVersion,
 
+	SpellScrollsForLooterClasses,
 	SkipLootGrayMob,
 	LootDistributionTime,
 	LootChanceMultiplier,
