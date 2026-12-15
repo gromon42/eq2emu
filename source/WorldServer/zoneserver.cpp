@@ -2833,14 +2833,10 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 	vector<int32> loot_tables = GetSpawnLootList(npc->GetDatabaseID(), GetZoneID(), npc->GetLevel(), race_types_list.GetRaceType(npc->GetModelType()), npc);
 	if(loot_tables.size() > 0){
 		vector<LootDrop*>* loot_drops = 0;
-		vector<LootDrop*>::iterator loot_drop_itr;
 		LootTable* table = 0;
 		vector<int32>::iterator loot_list_itr;
 		float chancecoin = 0;
 		float chancetable = 0;
-		float chancedrop = 0;
-		float chancetally = 0;
-		float droptally = 0;
 		float table_chance_multiplier = rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootChanceMultiplier)->GetFloat();
 		if (npc->GetLootTier() > 0)
 			table_chance_multiplier *= rule_manager.GetZoneRule(GetZoneID(), R_Loot, NamedLootChanceMultiplier)->GetFloat();
@@ -2854,6 +2850,31 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 			}
 			return weight;
 		};
+		// the spawn pass rolls regular items; the death pass rolls quest items the looters still need
+		auto drop_in_this_pass = [killer, npc](LootDrop* drop) {
+			if (!killer)
+				return drop->no_drop_quest_completed_id == 0;
+			if (!drop->no_drop_quest_completed_id)
+				return false;
+			if (!killer->IsPlayer()) {
+				LogWrite(PLAYER__DEBUG, 0, "Player", "%s: Killer is not a player, skipping loot item %u", npc->GetName(), drop->item_id);
+				return false;
+			}
+
+			Player* player = (Player*)killer;
+			if (player->GetGroupMemberInfo()) {
+				if (world.GetGroupManager()->HasGroupCompletedQuest(player->GetGroupMemberInfo()->group_id, drop->no_drop_quest_completed_id)) {
+					LogWrite(PLAYER__DEBUG, 0, "Player", "%s: Group %u has completed quest %u, skipping loot item %u", npc->GetName(), player->GetGroupMemberInfo()->group_id, drop->no_drop_quest_completed_id, drop->item_id);
+					return false;
+				}
+				return true;
+			}
+			if (player->HasQuestBeenCompleted(drop->no_drop_quest_completed_id)) {
+				LogWrite(PLAYER__DEBUG, 0, "Player", "%s: Player has completed quest %u, skipping loot item %u", npc->GetName(), drop->no_drop_quest_completed_id, drop->item_id);
+				return false;
+			}
+			return true;
+		};
 		// the following loop,loops through each table
 		for(loot_list_itr = loot_tables.begin(); loot_list_itr != loot_tables.end(); loot_list_itr++){
 			table = GetLootTable(*loot_list_itr);
@@ -2865,108 +2886,50 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 						npc->AddLootCoins(table->mincoin + rand()%(table->maxcoin - table->mincoin));
 				}
 			}
-			int numberchances = 1;
+			if (!table)
+				continue;
 
-			//if (table->lootdrop_probability == 100){			}
-		//else
-			//chancetally += table->lootdrop_probability;
-			int maxchance = 0;
-			if (table) {
-				maxchance = table->maxlootitems > 0 ? table->maxlootitems : 1; // 0 = no item cap, still one roll
-				for (numberchances; numberchances <= maxchance; numberchances++) {
-					chancetable = static_cast <float> (rand()) / (static_cast <float> (RAND_MAX / 100));
-					//LogWrite(PLAYER__DEBUG, 0, "Player", "Table Chance: '%f'", chancetable);
-					float droppercenttotal = 0;
-					//--------------------------------------------------------------------------------------------------------------------------------------------------------------
-					float table_probability = table->lootdrop_probability;
-					if (table_probability < 100 && table_chance_multiplier != 1.0f)
-						table_probability = std::min(100.0f, table_probability * table_chance_multiplier);
-					if (table_probability >= 100 || table_probability >= chancetable) {
+			loot_drops = GetLootDrops(*loot_list_itr);
+			if (!loot_drops || loot_drops->empty())
+				continue;
 
-						//LogWrite(PLAYER__DEBUG, 0, "Player", "Probability:%f  Table Chance: '%f'", table->lootdrop_probability, chancetable);
-						loot_drops = GetLootDrops(*loot_list_itr);
-						if (loot_drops && loot_drops->size() > 0) {
-							LootDrop* drop = 0;
-							int16 count = 0;
+			int rolls = table->maxlootitems > 0 ? table->maxlootitems : 1; // 0 = no item cap, still one roll
+			float table_probability = table->lootdrop_probability;
+			if (table_probability < 100 && table_chance_multiplier != 1.0f)
+				table_probability = std::min(100.0f, table_probability * table_chance_multiplier);
 
-							std::shuffle(loot_drops->begin(), loot_drops->end(), std::default_random_engine(Timer::GetCurrentTime2()));
+			// A roll that passes the table's chance gives exactly one item, picked by weight. Items already
+			// in the loot are left out so a table gives distinct items. An item that belongs to the other
+			// pass keeps its share of the weight but gives nothing when picked, so a quest item keeps the
+			// same chance at death as its weight in the whole table.
+			for (int roll = 0; roll < rolls; roll++) {
+				chancetable = static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 100));
+				if (table_probability < 100 && table_probability < chancetable)
+					continue;
 
-							int16 IC = 0;
-							for (loot_drop_itr = loot_drops->begin(); loot_drop_itr != loot_drops->end(); loot_drop_itr++) {
-								drop = *loot_drop_itr;
-								droppercenttotal += drop_weight(drop);
-							}
-
-							
-							int droplistsize = loot_drops->size();
-							float chancedroptally = 0;
-							bool breakIterMaxLoot = false;
-							chancedrop = static_cast <float> (rand()) / (static_cast <float> (RAND_MAX / 100));
-							for (loot_drop_itr = loot_drops->begin(); loot_drop_itr != loot_drops->end(); loot_drop_itr++) {
-								drop = *loot_drop_itr;
-
-								// if no killer is provided, then we are instantiating the spawn loot, quest related loot should be added on death of the spawn to check against spawn/group members
-								if(drop->no_drop_quest_completed_id && killer == nullptr)
-									continue;
-								else if(!drop->no_drop_quest_completed_id && killer) // skip since this doesn't have a quest id attached and we are doing after-math of death loot additions
-									continue;
-								else if(killer && drop->no_drop_quest_completed_id) // check if the player already completed quest related to item
-								{
-									Player* player = nullptr;
-									if(killer->IsPlayer())
-									{
-										player = (Player*)killer;
-										// player has already completed the quest
-										if(player->HasQuestBeenCompleted(drop->no_drop_quest_completed_id) && !player->GetGroupMemberInfo())
-										{
-											LogWrite(PLAYER__DEBUG, 0, "Player", "%s: Player has completed quest %u, skipping loot item %u", npc->GetName(), drop->no_drop_quest_completed_id, drop->item_id);
-											continue;
-										}
-										else if(player->GetGroupMemberInfo() && world.GetGroupManager()->HasGroupCompletedQuest(player->GetGroupMemberInfo()->group_id, drop->no_drop_quest_completed_id))
-										{
-											LogWrite(PLAYER__DEBUG, 0, "Player", "%s: Group %u has completed quest %u, skipping loot item %u", npc->GetName(), player->GetGroupMemberInfo()->group_id, drop->no_drop_quest_completed_id, drop->item_id);
-											continue;
-										}
-									}
-									else
-									{
-										LogWrite(PLAYER__DEBUG, 0, "Player", "%s: Killer is not a player, skipping loot item %u", npc->GetName(), drop->item_id);
-										continue;
-									}
-								}
-
-								if (npc->HasLootItemID(drop->item_id))
-									continue;
-
-								if (droppercenttotal >= 100)
-									droppercenttotal = 100;
-								float weight = drop_weight(drop);
-								chancedroptally += 100 / droppercenttotal * weight;
-								//chancedrop = static_cast <float> (rand()) / (static_cast <float> (RAND_MAX / 100));
-								//LogWrite(PLAYER__DEBUG, 0, "Player", "Loot drop: '%i'     Chance: %f    Prob tally:  %f  min: %f", drop, chancedrop, chancedroptally, chancedroptally - drop->probability);
-								if ((chancedroptally == 100) || ((chancedroptally >= chancedrop) && (chancedroptally - (100 / droppercenttotal * weight)) <= chancedrop)) {
-
-									//LogWrite(PLAYER__DEBUG, 0, "Player", "Loot drop: '%i'     Chance: %f    Prob:  %f  We have a loot drop winner", drop, chancedrop, chancedroptally);
-									count++;
-									npc->AddLootItem(drop->item_id, drop->item_charges);
-									//LogWrite(PLAYER__DEBUG, 0, "Player", "loot Count: '%i'",count);
-									//LogWrite(MISC__TODO, 1, "TODO", "Auto-Equip new looted items\n\t(%s, function: %s, line #: %i)", __FILE__, __FUNCTION__, __LINE__);
-									//if(drop->equip_item) 
-
-								}
-								// so many items on this table break out and cap it!
-								if (table->maxlootitems > 0 && count >= table->maxlootitems) {
-									breakIterMaxLoot = true;
-									break;
-								}
-							}
-							// hit our max item drop for this table already, break out of numberchances
-							if(breakIterMaxLoot) {
-								break;
-							}
-						}
-					}
+				float total_weight = 0;
+				for (LootDrop* drop : *loot_drops) {
+					if (!npc->HasLootItemID(drop->item_id))
+						total_weight += std::max(0.0f, drop_weight(drop));
 				}
+				if (total_weight <= 0)
+					break;
+
+				float pick = static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * total_weight;
+				LootDrop* picked = nullptr;
+				for (LootDrop* drop : *loot_drops) {
+					float weight = drop_weight(drop);
+					if (weight <= 0 || npc->HasLootItemID(drop->item_id))
+						continue;
+
+					picked = drop;
+					pick -= weight;
+					if (pick <= 0)
+						break;
+				}
+
+				if (picked && drop_in_this_pass(picked))
+					npc->AddLootItem(picked->item_id, picked->item_charges);
 			}
 		}
 	}
