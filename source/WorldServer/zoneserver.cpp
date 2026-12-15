@@ -2825,6 +2825,8 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 				}
 			}
 		}
+
+		KeepSpellScrollsForLooterClasses(npc, killer);
 	}
 
 	// check for starting loot of Spawn and death of Spawn loot (no_drop_quest_completed_id)
@@ -2950,6 +2952,118 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 				}
 			}
 		}
+	}
+}
+
+/*
+	Swaps each spell scroll in the NPC's loot that no looter can use (the killer, or every player of
+	the killer's group in this zone) for a scroll they can use from the same loot table, weighted by
+	drop probability. A scroll with no usable replacement in its tables is removed. Off unless the
+	zone's R_Loot SpellScrollsForLooterClasses rule is 1.
+*/
+void ZoneServer::KeepSpellScrollsForLooterClasses(NPC* npc, Spawn* killer) {
+	if (!npc || !killer || !rule_manager.GetZoneRule(GetZoneID(), R_Loot, SpellScrollsForLooterClasses)->GetInt8())
+		return;
+
+	Player* player = nullptr;
+	if (killer->IsPlayer()) {
+		player = (Player*)killer;
+	}
+	else if (killer->IsPet()) {
+		Entity* owner = ((Entity*)killer)->GetOwner();
+		if (owner && owner->IsPlayer())
+			player = (Player*)owner;
+	}
+	if (!player)
+		return;
+
+	// adventure class and tradeskill class of each looter
+	vector<pair<int8, int8>> looter_classes;
+	GroupMemberInfo* player_gmi = player->GetGroupMemberInfo();
+	if (player_gmi) {
+		world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
+		PlayerGroup* group = world.GetGroupManager()->GetGroup(player_gmi->group_id);
+		if (group) {
+			group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+			for (GroupMemberInfo* gmi : *group->GetMembers()) {
+				Player* member = gmi->client ? gmi->client->GetPlayer() : nullptr;
+				if (member && member->GetZone() == this)
+					looter_classes.push_back(make_pair(member->GetAdventureClass(), member->GetTradeskillClass()));
+			}
+			group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+		}
+		world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
+	}
+	if (looter_classes.empty())
+		looter_classes.push_back(make_pair(player->GetAdventureClass(), player->GetTradeskillClass()));
+
+	auto usable = [&looter_classes](Item* item) {
+		for (const auto& looter_class : looter_classes) {
+			if (item->CheckClass(looter_class.first, looter_class.second))
+				return true;
+		}
+		return false;
+	};
+
+	vector<int32> unusable_scrolls;
+	npc->LockLoot();
+	for (Item* item : *npc->GetLootItems()) {
+		if (item->IsSpellScroll() && !usable(item))
+			unusable_scrolls.push_back(item->details.item_id);
+	}
+	npc->UnlockLoot();
+	if (unusable_scrolls.empty())
+		return;
+
+	vector<int32> loot_tables = GetSpawnLootList(npc->GetDatabaseID(), GetZoneID(), npc->GetLevel(), race_types_list.GetRaceType(npc->GetModelType()), npc);
+	for (int32 scroll_id : unusable_scrolls) {
+		Item* removed = npc->LootItem(scroll_id);
+		safe_delete(removed);
+
+		vector<LootDrop*> candidates;
+		float total_weight = 0;
+		for (int32 table_id : loot_tables) {
+			vector<LootDrop*>* drops = GetLootDrops(table_id);
+			if (!drops)
+				continue;
+
+			bool source_table = false;
+			for (LootDrop* drop : *drops) {
+				if (drop->item_id == scroll_id) {
+					source_table = true;
+					break;
+				}
+			}
+			if (!source_table)
+				continue;
+
+			for (LootDrop* drop : *drops) {
+				if (drop->no_drop_quest_completed_id || drop->probability <= 0 || npc->HasLootItemID(drop->item_id))
+					continue;
+				Item* item = master_item_list.GetItem(drop->item_id);
+				if (item && item->IsSpellScroll() && usable(item)) {
+					candidates.push_back(drop);
+					total_weight += drop->probability;
+				}
+			}
+		}
+
+		if (candidates.empty()) {
+			LogWrite(LOOT__DEBUG, 0, "Loot", "%s: removed scroll %u, no scroll in its loot tables fits the looters' classes", npc->GetName(), scroll_id);
+			continue;
+		}
+
+		float roll = static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * total_weight;
+		LootDrop* chosen = candidates.back();
+		for (LootDrop* drop : candidates) {
+			roll -= drop->probability;
+			if (roll <= 0) {
+				chosen = drop;
+				break;
+			}
+		}
+		npc->AddLootItem(chosen->item_id, chosen->item_charges);
+		LogWrite(LOOT__DEBUG, 0, "Loot", "%s: replaced scroll %u with %u for the looters' classes", npc->GetName(), scroll_id, chosen->item_id);
 	}
 }
 
