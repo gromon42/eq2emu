@@ -1446,8 +1446,7 @@ bool Spawn::TakeDamage(int32 damage){
 	if(damage >= hp) {
 		SetHP(0);
 		if (IsPlayer()) {
-			((Player*)this)->InCombat(false);
-			((Player*)this)->SetRangeAttack(false);	
+			((Player*)this)->StopCombat(0);
 			GetZone()->TriggerCharSheetTimer(); // force char sheet updates now
 		}
 	}

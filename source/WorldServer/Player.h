@@ -628,6 +628,8 @@ public:
 	float	CalculateTSXP(int8 level);
 	void	CalculateOfflineDebtRecovery(int32 unix_timestamp);
 	void	InCombat(bool val, bool range = false);
+	/// True when a living NPC still has this player on its hate list (any encounter, group fights included).
+	bool	HasLivingHater(bool spawnListLocked = false);
 	void	PrepareIncomingMovementPacket(int32 len, uchar* data, int16 version, bool dead_window_sent = false);
 	uchar*	GetMovementPacketData(){
 		return movement_packet;

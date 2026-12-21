@@ -1460,7 +1460,7 @@ void Entity::KillSpawn(Spawn* dead, int8 type, int8 damage_type, int16 kill_blow
 			safe_delete(packet);
 		}
 
-		((Player*)this)->InCombat(false);
+		((Player*)this)->StopCombat(0);
 	}
 
 	if (IsPlayer() && dead->IsEntity())
@@ -1563,6 +1563,16 @@ void Player::ProcessCombat() {
 
 	//If no target delete combat_target and return out
 	Spawn* Target = GetZone()->GetSpawnByID(target, true);
+
+	// The fight is over once no living NPC hates us and the target is gone, dead or resetting: a kill by a
+	// group member, pet, DoT or script, a despawn or a leash never reaches this player's combat state otherwise.
+	bool target_done = !Target || !Target->Alive() || (Target->IsNPC() && ((NPC*)Target)->m_runningBack);
+	if (target_done && !HasLivingHater(true)) {
+		StopCombat(0);
+		combat_target = 0;
+		return;
+	}
+
 	if (!Target) {
 		combat_target = 0;
 		if (target > 0) {
