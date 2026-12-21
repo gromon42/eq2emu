@@ -1464,7 +1464,7 @@ void Entity::KillSpawn(Spawn* dead, int8 type, int8 damage_type, int16 kill_blow
 	}
 
 	if (IsPlayer() && dead->IsEntity())
-		GetZone()->GetSpellProcess()->KillHOBySpawnID(dead->GetID());
+		GetZone()->GetSpellProcess()->KillHOBySpawnID(dead->GetID(), dead);
 
 	/* just for sake of not knowing if we are in a read lock, write lock, or no lock
 	**  say spawnlist is locked (DismissPet arg 3 true), which means RemoveSpawn will remove the id from the spawn_list outside of the potential lock

@@ -22,6 +22,7 @@
 #define __EQ2_SPELL_PROCESS__
 #include <mutex>
 #include <shared_mutex>
+#include <set>
 
 #include "client.h"
 #include "Spells.h"
@@ -387,7 +388,28 @@ public:
 	/// <summary>Stops the HO that targets the given spawn</summary>
 	/// <param name='spawn_id'>ID of the spawn targeted by the HO we want to stop</param>
 	void RemoveClientHO(Client* client);
-	void KillHOBySpawnID(int32 spawn_id);
+	/// <summary>Ends the heroic opportunities aimed at spawn_id. When the NPC died (dead given) and its encounter still
+	/// has a living NPC, they move to that NPC instead.</summary>
+	void KillHOBySpawnID(int32 spawn_id, Spawn* dead = nullptr);
+	/// <summary>Points every heroic opportunity aimed at old_target at new_target and updates their players.</summary>
+	void RetargetHOs(int32 old_target, int32 new_target);
+
+	/// <summary>The NPC a client's heroic opportunity aims at and the living NPCs of its encounter, read before the HO
+	/// locks are taken so no spawn lock is taken while holding them.</summary>
+	struct HeroicOPEncounter {
+		int32 target = 0;
+		bool target_alive = false;
+		set<int32> member_ids;
+
+		/// <summary>True when spawn_id is the HO's target or, while it still aims at target, another NPC of its
+		/// encounter.</summary>
+		bool Contains(int32 ho_target, int32 spawn_id) const;
+		/// <summary>Where the completed HO's spell goes: its target while alive, else the NPC the finishing ability
+		/// hit.</summary>
+		int32 FinishTarget(int32 ho_target, int32 hit_target) const;
+	};
+	/// <summary>Reads the encounter of the heroic opportunity the client takes part in (solo first, then group).</summary>
+	HeroicOPEncounter GetHeroicOPEncounter(Client* client);
 
 	void AddSpellCancel(LuaSpell* spell);
 
