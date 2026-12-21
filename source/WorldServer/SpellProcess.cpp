@@ -2249,6 +2249,10 @@ void SpellProcess::GetSpellTargets(LuaSpell* luaspell)
 								AddNPCGroupOrSelfTarget(luaspell, target);
 							}
 						}
+						else if (target_type == SPELL_TARGET_OTHER_GROUP_AE && target->IsNPC() && ((Entity*)caster)->AttackAllowed((Entity*)target)) {
+							// An NPC already fighting someone: the spell takes its whole encounter, as it does out of combat.
+							AddNPCGroupOrSelfTarget(luaspell, target);
+						}
 					} // end friendly spell check
 			}
 			else if (caster->IsPlayer()) {
