@@ -1940,6 +1940,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 		HeroicOP* ho = nullptr;
 		Spell* ho_spell = nullptr;
 		int32 ho_target = 0;
+		HeroicOPEncounter encounter = GetHeroicOPEncounter(client);
 
 		MSoloHO.writelock(__FUNCTION__, __LINE__);
 		MGroupHO.writelock(__FUNCTION__, __LINE__);
@@ -1948,10 +1949,12 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 			ho = soloItr->second;
 			bool match = false;
 			LogWrite(SPELL__DEBUG, 0, "HO", "target = %u", ho->GetTarget());
+			int32 hit_target = 0;
 			for (int32 id : spell->GetTargets()) {
 				LogWrite(SPELL__DEBUG, 0, "HO", "Target ID: %u", id);
-				if (id == ho->GetTarget() || spell->spell->GetSpellData()->friendly_spell) {
+				if (spell->spell->GetSpellData()->friendly_spell || encounter.Contains(ho->GetTarget(), id)) {
 					match = true;
+					hit_target = id;
 					LogWrite(SPELL__DEBUG, 0, "HO", "match found");
 					break;
 				}
@@ -1967,7 +1970,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 					else
 					{
 						ho_spell = master_spell_list.GetSpell(ho->GetWheel()->spell_id, 1);
-						ho_target = ho->GetTarget();
+						ho_target = encounter.FinishTarget(ho->GetTarget(), hit_target);
 						if (!ho_spell)
 							LogWrite(SPELL__ERROR, 0, "HO", "%s: Invalid spell for a HO, spell id = %u", client->GetPlayer()->GetName(), ho->GetWheel()->spell_id);
 
@@ -1983,7 +1986,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 				ho = groupItr->second;
 				int32 group_id = client->GetPlayer()->GetGroupMemberInfo()->group_id;
 				int32 first_target = spell->GetPrimaryTargetID();
-				if (((first_target != 0xFFFFFFFF && first_target == ho->GetTarget()) || spell->spell->GetSpellData()->friendly_spell)
+				if (((first_target != 0xFFFFFFFF && encounter.Contains(ho->GetTarget(), first_target)) || spell->spell->GetSpellData()->friendly_spell)
 					&& ho->UpdateHeroicOP(spell->spell->GetSpellIconHeroicOp())) {
 
 					world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
@@ -2003,7 +2006,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 
 					if (ho->GetComplete() > 0) {
 						ho_spell = master_spell_list.GetSpell(ho->GetWheel()->spell_id, 1);
-						ho_target = ho->GetTarget();
+						ho_target = encounter.FinishTarget(ho->GetTarget(), first_target != 0xFFFFFFFF ? first_target : 0);
 						if (!ho_spell)
 							LogWrite(SPELL__ERROR, 0, "HO", "Invalid spell for a HO, spell id = %u", ho->GetWheel()->spell_id);
 
@@ -3002,7 +3005,114 @@ void SpellProcess::RemoveClientHO(Client* client) {
 	MSoloHO.releasewritelock(__FUNCTION__, __LINE__);
 }
 
-void SpellProcess::KillHOBySpawnID(int32 spawn_id) {
+bool SpellProcess::HeroicOPEncounter::Contains(int32 ho_target, int32 spawn_id) const {
+	if (spawn_id == 0)
+		return false;
+	if (spawn_id == ho_target)
+		return true;
+
+	return ho_target == target && member_ids.count(spawn_id) > 0;
+}
+
+int32 SpellProcess::HeroicOPEncounter::FinishTarget(int32 ho_target, int32 hit_target) const {
+	if (ho_target != target || target_alive || hit_target == 0)
+		return ho_target;
+
+	return hit_target;
+}
+
+SpellProcess::HeroicOPEncounter SpellProcess::GetHeroicOPEncounter(Client* client) {
+	HeroicOPEncounter encounter;
+	if (!client || !client->GetPlayer())
+		return encounter;
+
+	MSoloHO.readlock(__FUNCTION__, __LINE__);
+	map<Client*, HeroicOP*>::iterator soloItr = m_soloHO.find(client);
+	if (soloItr != m_soloHO.end())
+		encounter.target = soloItr->second->GetTarget();
+	MSoloHO.releasereadlock(__FUNCTION__, __LINE__);
+
+	GroupMemberInfo* gmi = client->GetPlayer()->GetGroupMemberInfo();
+	if (encounter.target == 0 && gmi) {
+		MGroupHO.readlock(__FUNCTION__, __LINE__);
+		map<int32, HeroicOP*>::iterator groupItr = m_groupHO.find(gmi->group_id);
+		if (groupItr != m_groupHO.end())
+			encounter.target = groupItr->second->GetTarget();
+		MGroupHO.releasereadlock(__FUNCTION__, __LINE__);
+	}
+
+	ZoneServer* zone = client->GetPlayer()->GetZone();
+	Spawn* ho_spawn = (encounter.target != 0 && zone) ? zone->GetSpawnByID(encounter.target) : nullptr;
+	if (!ho_spawn)
+		return encounter;
+
+	encounter.target_alive = ho_spawn->Alive();
+	if (!ho_spawn->IsNPC())
+		return encounter;
+
+	vector<Spawn*>* group = ho_spawn->GetSpawnGroup();
+	if (group) {
+		for (Spawn* member : *group) {
+			if (member && member->IsNPC() && member->Alive())
+				encounter.member_ids.insert(member->GetID());
+		}
+		safe_delete(group);
+	}
+
+	return encounter;
+}
+
+void SpellProcess::RetargetHOs(int32 old_target, int32 new_target) {
+	MSoloHO.writelock(__FUNCTION__, __LINE__);
+	for (map<Client*, HeroicOP*>::iterator itr = m_soloHO.begin(); itr != m_soloHO.end(); itr++) {
+		if (itr->second->GetTarget() == old_target) {
+			itr->second->SetTarget(new_target);
+			ClientPacketFunctions::SendHeroicOPUpdate(itr->first, itr->second);
+		}
+	}
+	MSoloHO.releasewritelock(__FUNCTION__, __LINE__);
+
+	MGroupHO.writelock(__FUNCTION__, __LINE__);
+	for (map<int32, HeroicOP*>::iterator itr = m_groupHO.begin(); itr != m_groupHO.end(); itr++) {
+		if (itr->second->GetTarget() != old_target)
+			continue;
+
+		itr->second->SetTarget(new_target);
+		world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
+		PlayerGroup* group = world.GetGroupManager()->GetGroup(itr->first);
+		if (group) {
+			group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+			deque<GroupMemberInfo*>* members = group->GetMembers();
+			for (GroupMemberInfo* gmi : *members) {
+				if (gmi && gmi->client)
+					ClientPacketFunctions::SendHeroicOPUpdate(gmi->client, itr->second);
+			}
+			group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+		}
+		world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
+	}
+	MGroupHO.releasewritelock(__FUNCTION__, __LINE__);
+}
+
+/// The living, attackable NPC of a dead NPC's encounter that its heroic opportunities move to, or 0.
+static int32 GetHeroicOPNextTarget(Spawn* dead) {
+	if (!dead || !dead->IsNPC())
+		return 0;
+
+	Spawn* next = dead->IsSpawnGroupMembersAlive(dead, true);
+	if (!next || !next->GetAttackable())
+		return 0;
+
+	return next->GetID();
+}
+
+void SpellProcess::KillHOBySpawnID(int32 spawn_id, Spawn* dead) {
+	int32 next_target = GetHeroicOPNextTarget(dead);
+	if (next_target != 0) {
+		RetargetHOs(spawn_id, next_target);
+		return;
+	}
+
 	// Check solo HO's
 	MSoloHO.writelock(__FUNCTION__, __LINE__);
 	map<Client*, HeroicOP*>::iterator itr = m_soloHO.begin();
