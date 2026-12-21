@@ -775,7 +775,16 @@ private:
 	void	SaveClient(Client* client);																			// never used outside zone server
 	void	ProcessFaction(Spawn* spawn, Client* client);														// never used outside zone server
 	void	RegenUpdate();																						// never used outside zone server
-	void	SendCalculatedXP(Player* player, Spawn* victim);													// never used outside zone server, might not be used at all any more
+	void	SendCalculatedXP(Player* player, Spawn* victim);
+
+	/// <summary>Alive group members of the encounter's players who are in this zone but not in the encounter: they
+	/// share the kill's experience too.</summary>
+	void	CollectGroupMembersOutsideEncounter(vector<int32>* encounter, vector<Player*>& members, bool spawnListLocked);
+
+	/// <summary>Adds a heroic kill's experience to its linked encounter's tally and, when it was the encounter's last
+	/// mob, gives every player still in the encounter the whole encounter's experience again.</summary>
+	/// <param name="xp_awarded">Experience given for this kill, by character id.</param>
+	void	AwardHeroicEncounterBonus(Spawn* dead, vector<int32>* encounter, const map<int32, float>& xp_awarded, bool spawnListLocked);													// never used outside zone server, might not be used at all any more
 	void	SendTimeUpdate(Client* client);																		// never used outside zone server
 	void	CheckWidgetTimers();																				// never used outside zone server
 	void	CheckRespawns();																					// never used outside zone server
@@ -863,6 +872,16 @@ private:
 	Mutex	m_npc_faction_list;
 	Mutex	m_reverse_enemy_faction_list;
 	Mutex	MDeadSpawns;
+
+	/// <summary>Experience given so far in a linked heroic encounter, kept until its last mob dies.</summary>
+	struct HeroicEncounterXP {
+		const void* group_key = nullptr;
+		int16 kills = 0;
+		map<int32, float> xp_by_character;
+	};
+	/// <summary>Running heroic encounters, by spawn group id.</summary>
+	map<int32, HeroicEncounterXP> heroic_encounter_xp;
+	Mutex	MHeroicEncounterXP;
 	CriticalSection* MMasterZoneLock; //This needs to be a recursive lock to fix a possible /reload spells crash with multiple zones loaded - Foof
 	Mutex	MMasterSpawnLock;
 	Mutex	MPendingSpawnListAdd;
