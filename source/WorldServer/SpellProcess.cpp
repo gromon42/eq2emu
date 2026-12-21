@@ -740,7 +740,12 @@ void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
 			AddDissonance(spell);
 			AddConcentration(spell);
 			if (client && spell->spell && !spell->spell->GetSpellData()->friendly_spell) {
-				if(!client->GetPlayer()->EngagedInCombat()) {
+				// This runs after the spell has landed: if it killed the target, KillSpawn already ended combat,
+				// so do not switch auto-attack back on against a corpse.
+				Spawn* spell_target = client->GetPlayer()->GetZone()->GetSpawnByID(spell->initial_target);
+				bool target_dead = spell_target && !spell_target->Alive();
+				if(!client->GetPlayer()->EngagedInCombat() && !target_dead) {
+					client->GetPlayer()->InCombat(false, true);
 					client->GetPlayer()->InCombat(true, false);
 					client->GetPlayer()->SetRangeAttack(false);
 				}

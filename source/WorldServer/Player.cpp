@@ -595,6 +595,10 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		packet->setDataByName("base_heal_crit", 82);// dov confirmed
 		packet->setDataByName("flags", info_struct->get_flags());
 		packet->setDataByName("flags2", info_struct->get_flags2());
+		// Clients up to 561 read the auto-attack state (GameData Self.AutoAttack / Self.RangedAutoAttack) from these
+		// two bytes instead of the flags bits; the toggle key/icon sends "autoattack 0" only when they are set.
+		packet->setDataByName("auto_attack", player->get_character_flag(CF_AUTO_ATTACK) ? 1 : 0);
+		packet->setDataByName("ranged_auto_attack", player->get_character_flag(CF_RANGED_AUTO_ATTACK) ? 1 : 0);
 		if (version == 546) {
 			if (player->get_character_flag(CF_ANONYMOUS))
 				packet->setDataByName("flags_anonymous", 1);
@@ -3953,6 +3957,24 @@ void Player::InCombat(bool val, bool range) {
 
 	charsheet_changed = true;
 	info_changed = true;
+}
+
+bool Player::HasLivingHater(bool spawnListLocked) {
+	if (!GetZone())
+		return false;
+
+	bool ret = false;
+	MHatedBy.lock();
+	for (int32 id : HatedBy) {
+		Spawn* spawn = GetZone()->GetSpawnByID(id, spawnListLocked);
+		if (spawn && spawn->IsNPC() && spawn->Alive()) {
+			ret = true;
+			break;
+		}
+	}
+	MHatedBy.unlock();
+
+	return ret;
 }
 
 void Player::SetCharSheetChanged(bool val){
