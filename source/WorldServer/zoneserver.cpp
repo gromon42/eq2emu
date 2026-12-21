@@ -5081,6 +5081,95 @@ void ZoneServer::SendCalculatedXP(Player* player, Spawn* victim){
 	}
 }
 
+void ZoneServer::CollectGroupMembersOutsideEncounter(vector<int32>* encounter, vector<Player*>& members, bool spawnListLocked) {
+	set<int32> group_ids;
+	set<Spawn*> in_encounter;
+	for (int32 id : *encounter) {
+		Spawn* spawn = GetSpawnByID(id, spawnListLocked);
+		if (!spawn)
+			continue;
+
+		in_encounter.insert(spawn);
+		if (spawn->IsPlayer() && ((Player*)spawn)->GetGroupMemberInfo())
+			group_ids.insert(((Player*)spawn)->GetGroupMemberInfo()->group_id);
+	}
+
+	if (group_ids.empty())
+		return;
+
+	world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
+	for (int32 group_id : group_ids) {
+		PlayerGroup* group = world.GetGroupManager()->GetGroup(group_id);
+		if (!group)
+			continue;
+
+		group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+		deque<GroupMemberInfo*>* group_members = group->GetMembers();
+		for (GroupMemberInfo* gmi : *group_members) {
+			if (!gmi || !gmi->client)
+				continue;
+
+			Player* member = gmi->client->GetPlayer();
+			if (!member || member->GetZone() != this || !member->Alive() || in_encounter.count(member) > 0)
+				continue;
+
+			if (std::find(members.begin(), members.end(), member) == members.end())
+				members.push_back(member);
+		}
+		group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+	}
+	world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
+}
+
+void ZoneServer::AwardHeroicEncounterBonus(Spawn* dead, vector<int32>* encounter, const map<int32, float>& xp_awarded, bool spawnListLocked) {
+	int32 group_id = dead->GetSpawnGroupID();
+	const void* group_key = dead->GetSpawnGroupKey();
+	if (dead->GetHeroic() < 1 || group_id == 0 || !group_key)
+		return;
+
+	bool encounter_over = (dead->IsSpawnGroupMembersAlive(dead, true) == nullptr);
+	map<int32, float> bonus;
+
+	MHeroicEncounterXP.lock();
+	HeroicEncounterXP& fight = heroic_encounter_xp[group_id];
+	if (fight.group_key != group_key) {
+		// A respawned group is a new fight: what an abandoned one tallied is dropped.
+		fight.group_key = group_key;
+		fight.kills = 0;
+		fight.xp_by_character.clear();
+	}
+
+	fight.kills++;
+	for (const auto& award : xp_awarded)
+		fight.xp_by_character[award.first] += award.second;
+
+	if (encounter_over) {
+		if (fight.kills >= 2)
+			bonus = fight.xp_by_character;
+		heroic_encounter_xp.erase(group_id);
+	}
+	MHeroicEncounterXP.unlock();
+
+	if (bonus.empty())
+		return;
+
+	for (int32 id : *encounter) {
+		Spawn* spawn = GetSpawnByID(id, spawnListLocked);
+		if (!spawn || !spawn->IsPlayer())
+			continue;
+
+		Player* player = (Player*)spawn;
+		map<int32, float>::iterator earned = bonus.find(player->GetCharacterID());
+		if (earned == bonus.end() || earned->second < 1)
+			continue;
+
+		if (player->GetClient())
+			player->GetClient()->Message(CHANNEL_REWARD, "Heroic encounter defeated: the whole fight's experience again!");
+		player->AddXP((int32)earned->second);
+		LogWrite(PLAYER__INFO, 0, "XP", "%s: heroic encounter %u bonus %u xp", player->GetName(), group_id, (int32)earned->second);
+	}
+}
+
 void ZoneServer::ProcessFaction(Spawn* spawn, Client* client)
 {
 	if(client && !spawn->IsPlayer() && spawn->GetFactionID() > 10)
@@ -5314,6 +5403,13 @@ void ZoneServer::KillSpawn(bool spawnListLocked, Spawn* dead, Spawn* killer, boo
 		Spawn* spawn = 0;
 		int8 size = encounter->size();
 
+		vector<Player*> group_members_outside;
+		CollectGroupMembersOutsideEncounter(encounter, group_members_outside, spawnListLocked);
+
+		// Alone, a player gets the whole kill; with anyone else, every player gets 75% of it, whatever the count.
+		float xp_share = (encounter_player_bot_count + group_members_outside.size() > 1) ? 0.75f : 1.0f;
+		map<int32, float> xp_awarded;
+
 		for (int8 i = 0; i < encounter->size(); i++) {
 			spawn = GetSpawnByID(encounter->at(i), spawnListLocked);
 			// set a flag to let us know if the killer is in the encounter
@@ -5344,13 +5440,11 @@ void ZoneServer::KillSpawn(bool spawnListLocked, Spawn* dead, Spawn* killer, boo
 					if (!dead->IsPlayer() && dead->GetFactionID() > 10)
 						ProcessFaction(dead, client);
 
-					// Send xp...this is currently wrong fix it
 					if (spawn != dead && ((Player*)spawn)->GetArrowColor(dead->GetLevel()) >= ARROW_COLOR_GREEN) {
-						//SendCalculatedXP((Player*)spawn, dead);
-
-						float xp = ((Player*)spawn)->CalculateXP(dead) / encounter_player_bot_count;
+						float xp = ((Player*)spawn)->CalculateXP(dead) * xp_share;
 						if (xp > 0) {
 							((Player*)spawn)->AddXP((int32)xp);
+							xp_awarded[((Player*)spawn)->GetCharacterID()] = xp;
 						}
 					}
 				}
@@ -5360,6 +5454,17 @@ void ZoneServer::KillSpawn(bool spawnListLocked, Spawn* dead, Spawn* killer, boo
 			if (chest && spawn && spawn->IsEntity())
 				chest->Brain()->AddToEncounter((Entity*)spawn);
 		}
+
+		for (Player* member : group_members_outside) {
+			if (member->GetArrowColor(dead->GetLevel()) < ARROW_COLOR_GREEN)
+				continue;
+
+			float xp = member->CalculateXP(dead) * xp_share;
+			if (xp > 0)
+				member->AddXP((int32)xp);
+		}
+
+		AwardHeroicEncounterBonus(dead, encounter, xp_awarded, spawnListLocked);
 	}
 	
 	// If a chest is being dropped add it to the world and set the timer to remove it.

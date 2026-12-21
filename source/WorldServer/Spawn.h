@@ -1096,6 +1096,9 @@ public:
 	bool GetSpawnScriptSetDB() { return spawn_script_setdb; }
 
 	vector<Spawn*>* GetSpawnGroup();
+	/// <summary>Identifies the member list this spawn's linked group shares: the same while any member of that group is
+	/// spawned, a new value once the group respawns. Null without a group.</summary>
+	const void* GetSpawnGroupKey() { return spawn_group_list; }
 	bool	HasSpawnGroup();
 	bool	IsInSpawnGroup(Spawn* spawn);
 	Spawn*	IsSpawnGroupMembersAlive(Spawn* ignore_spawn=nullptr, bool npc_only = true);
