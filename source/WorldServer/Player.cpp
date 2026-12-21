@@ -4121,7 +4121,9 @@ float Player::CalculateXP(Spawn* victim){
 		LogWrite(PLAYER__DEBUG, 5, "XP", "Encounter <= 5, total = %.2f", total);
 	}
 
-	if(victim->GetHeroic() > 1) {
+	// The flag is a 2 to 4 times multiplier on raid-scale mobs; larger values (250 to 255 in the data) are
+	// import errors and count as a plain heroic mob.
+	if(victim->GetHeroic() > 1 && victim->GetHeroic() <= 4) {
 		total *= victim->GetHeroic();
 		LogWrite(PLAYER__DEBUG, 5, "XP", "Heroic, total = %.2f", total);
 	}
