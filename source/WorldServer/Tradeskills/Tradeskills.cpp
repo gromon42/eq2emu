@@ -396,7 +396,7 @@ void TradeskillMgr::StopCrafting(Client* client, bool lock) {
 
 	item = 0;
 	qty = recipe->GetFuelComponentQuantity();	
-	item_id = recipe->components[5][0];
+	item_id = (recipe->components.count(5) > 0 && !recipe->components[5].empty()) ? recipe->components[5][0] : 0;
 	int32 byproduct_itemid = 0;
 	int16 byproduct_qty = 0;
 	float tsx = 0;

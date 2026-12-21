@@ -19,6 +19,7 @@
 */
 
 #include <assert.h>
+#include <algorithm>
 #include "../../common/debug.h"
 #include "../../common/Log.h"
 #include "../../common/database.h"
@@ -647,108 +648,125 @@ int8 Recipe::GetTotalBuildComponents() {
 }
 
 bool Recipe::ProvidedAllRequiredComponents(Client* client, vector<Item*>* player_components, vector<pair<int32,int16>>* player_component_pair_qty) {
-	vector<int32>::iterator itr;
-	std::vector<pair<int32,int16>> player_comp_itr;
-	
-	// Check to see if we have a fuel component (slot = 5)
-	bool matched = false;
-	bool hasfuel = false;
-	if (components.count(5) > 0) {
-		vector<int32> rc = components[5];
-		for (itr = rc.begin(); itr != rc.end(); itr++) {
-			hasfuel = true;
-			LogWrite(TRADESKILL__INFO, 5, "Recipes", "Recipe ID: %u Recipe Name: %s, item %s (%u), fuel quantity required %u", GetID(), GetName(), fuel_comp_title, (*itr), fuel_comp_qty);
-			if(PlayerHasComponentByItemID(client, player_components, player_component_pair_qty, (*itr), fuel_comp_qty)) {
-				matched = true;
-				break;
-			}
-		}
-	}
-	if(hasfuel && !matched) {
-		LogWrite(TRADESKILL__ERROR, 0, "Recipes", "Recipe ID: %u Recipe Name: %s, item %s (%u), lacking fuel quantity required %u", GetID(), GetName(), fuel_comp_title, (*itr), fuel_comp_qty);
-		 return false;
-	}
-	
-	for (int8 index = 0; index < GetTotalBuildComponents(); index++) {
-		if (components.count(index + 1) == 0)
+	// What the client picked, by stack: a stack serves one slot at a time, up to the quantity it holds.
+	map<int32, int16> picked_qty;
+	for (const pair<int32, int16>& pick : *player_component_pair_qty)
+		picked_qty[pick.first] += pick.second;
+
+	map<int32, int16> stack_left;
+	vector<pair<int32, int16>> allocation;
+
+	// Slot 0 is the primary component, 1 to 4 the build components, 5 the fuel.
+	for (int8 slot = 0; slot <= 5; slot++) {
+		if (components.count(slot) == 0 || components[slot].empty())
 			continue;
-		
-		vector<int32> rc = components[index + 1];
-		string comp_title;
-		int8 comp_qty;
-		matched = false;
-		for (itr = rc.begin(); itr != rc.end(); itr++) {
-				if (index == 0) {
-					comp_title = build1_comp_title;
-					comp_qty = build1_comp_qty;
-				}
-				else if (index == 1) {
-					comp_title = build2_comp_title;
-					comp_qty = build2_comp_qty;
-				}
-				else if (index == 2) {
-					comp_title = build3_comp_title;
-					comp_qty = build3_comp_qty;
-				}
-				else if (index == 3) {
-					comp_title = build4_comp_title;
-					comp_qty = build4_comp_qty;
-				}
-			LogWrite(TRADESKILL__INFO, 5, "Recipes", "Recipe ID: %u Recipe Name: %s, item %s (%u), index %u quantity required %u", GetID(), GetName(), comp_title.c_str(), (*itr), index, comp_qty);
-			if(PlayerHasComponentByItemID(client, player_components, player_component_pair_qty, (*itr), comp_qty)) {
-				matched = true;
-				break;
-			}
+
+		int16 required = 1;
+		const char* title = "";
+		switch (slot) {
+			case 0: required = primary_comp_qty; title = primary_build_comp_title; break;
+			case 1: required = build1_comp_qty; title = build1_comp_title; break;
+			case 2: required = build2_comp_qty; title = build2_comp_title; break;
+			case 3: required = build3_comp_qty; title = build3_comp_title; break;
+			case 4: required = build4_comp_qty; title = build4_comp_title; break;
+			case 5: required = fuel_comp_qty; title = fuel_comp_title; break;
 		}
-		if(!matched) {
+		if (required < 1)
+			required = 1;
+
+		if (!AllocateComponent(client, components[slot], required, picked_qty, stack_left, player_components, &allocation)) {
+			LogWrite(TRADESKILL__ERROR, 0, "Recipes", "Recipe ID: %u Recipe Name: %s, lacking %u of %s (slot %u)", GetID(), GetName(), required, title, slot);
 			return false;
 		}
 	}
+
+	// Stacks the client picked that no slot needed stay in the bags, unlocked.
+	for (const pair<int32, int16>& pick : *player_component_pair_qty) {
+		bool used = false;
+		for (const pair<int32, int16>& part : allocation) {
+			if (part.first == pick.first) {
+				used = true;
+				break;
+			}
+		}
+		if (used)
+			continue;
+
+		Item* item = client->GetPlayer()->item_list.GetItemFromUniqueID(pick.first);
+		if (item)
+			item->TryUnlockItem(LockReason::LockReason_Crafting);
+	}
+
+	*player_component_pair_qty = allocation;
 	return true;
 }
 
-bool Recipe::PlayerHasComponentByItemID(Client* client, vector<Item*>* player_components, vector<pair<int32,int16>>* player_component_pair_qty, int32 item_id, int8 required_qty) {
-	vector<Item*>::iterator itr;
-	int16 have_qty = 0;
-	for(itr = player_components->begin(); itr != player_components->end(); itr++) {
-		LogWrite(TRADESKILL__DEBUG, 0, "Recipes", "PlayerHasComponentByItemID %u to match %u, qty %u, qtyreq: %u", (*itr)->details.item_id, item_id, (*itr)->details.count, required_qty);
-		if((*itr) && (*itr)->details.item_id == item_id && (*itr)->details.count >= required_qty) {
-			return true;
-		}
+bool Recipe::AllocateComponent(Client* client, const vector<int32>& item_ids, int16 required, const map<int32, int16>& picked_qty, map<int32, int16>& stack_left, vector<Item*>* locked_items, vector<pair<int32, int16>>* allocation) {
+	PlayerItemList* inventory = &client->GetPlayer()->item_list;
+
+	// The item the client picked for this slot comes first, then the slot's other choices.
+	vector<int32> order;
+	for (const pair<const int32, int16>& pick : picked_qty) {
+		Item* item = inventory->GetItemFromUniqueID(pick.first);
+		if (item && find(item_ids.begin(), item_ids.end(), item->details.item_id) != item_ids.end() && find(order.begin(), order.end(), item->details.item_id) == order.end())
+			order.push_back(item->details.item_id);
 	}
-	
-	vector<Item*> itemss = client->GetPlayer()->item_list.GetAllItemsFromID(item_id);
-	if (itemss.size() > 0) {
-		for (int8 i = 0; i < itemss.size(); i++) {
-			have_qty += itemss[i]->details.count;
-		}
+	for (int32 item_id : item_ids) {
+		if (find(order.begin(), order.end(), item_id) == order.end())
+			order.push_back(item_id);
 	}
-	
-	int16 track_req_qty = required_qty;
-	if(have_qty >= required_qty) {
-		LogWrite(TRADESKILL__DEBUG, 0, "Recipes", "PlayerHasComponentByItemID OVERRIDE! Inventory has item id %u, more than required for quantity %u, have %u", item_id, required_qty, have_qty);
-		have_qty = 0;
-		for (int8 i = 0; i < itemss.size(); i++) {
-			have_qty += itemss[i]->details.count;
-			int8 cur_qty = itemss[i]->details.count;
-			if(cur_qty > track_req_qty)
-				cur_qty = track_req_qty;
-			
-			track_req_qty -= cur_qty;
-			if(!itemss[i]->TryLockItem(LockReason::LockReason_Crafting)) {
-				for (int8 s = 0; s < i; s++) {
-					itemss[i]->TryUnlockItem(LockReason::LockReason_Crafting);
-				}
-				return false;
-			}
-			player_component_pair_qty->push_back({itemss[i]->details.unique_id, cur_qty});
-			player_components->push_back(itemss[i]);
-			if(have_qty >= required_qty)
+
+	for (int32 item_id : order) {
+		vector<Item*> stacks = inventory->GetAllItemsFromID(item_id);
+
+		// Picked stacks first, so the client's choice is what gets used.
+		stable_partition(stacks.begin(), stacks.end(), [&picked_qty](Item* stack) {
+			return picked_qty.count(stack->details.unique_id) > 0;
+		});
+
+		int32 available = 0;
+		for (Item* stack : stacks) {
+			int32 id = stack->details.unique_id;
+			if (stack_left.count(id) == 0)
+				stack_left[id] = stack->details.count;
+			available += stack_left[id];
+		}
+		if (available < required)
+			continue;
+
+		int16 still_needed = required;
+		for (Item* stack : stacks) {
+			if (still_needed == 0)
 				break;
+
+			int32 id = stack->details.unique_id;
+			int16 take = stack_left[id] < still_needed ? stack_left[id] : still_needed;
+			if (take == 0)
+				continue;
+
+			if (find(locked_items->begin(), locked_items->end(), stack) == locked_items->end()) {
+				if (!stack->TryLockItem(LockReason::LockReason_Crafting))
+					return false;
+				locked_items->push_back(stack);
+			}
+
+			stack_left[id] -= take;
+			still_needed -= take;
+
+			bool merged = false;
+			for (pair<int32, int16>& part : *allocation) {
+				if (part.first == id) {
+					part.second += take;
+					merged = true;
+					break;
+				}
+			}
+			if (!merged)
+				allocation->push_back({id, take});
 		}
 		return true;
 	}
-	
+
 	return false;
 }
 
