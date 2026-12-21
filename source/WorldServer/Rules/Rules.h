@@ -135,6 +135,9 @@ enum RuleType {
 	MaxSkillBonusByLevel,
 	LockedEncounterNoAttack,
 	MaxChaseDistance,
+	YellGuardRadius,
+	YellGuardMaxResponders,
+	YellGuardFactions,
 
 	/* SPAWN */
 	SpeedMultiplier,

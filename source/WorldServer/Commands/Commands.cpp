@@ -12570,7 +12570,7 @@ void Commands::Command_Yell(Client* client, Seperator* sep) {
 
 		}
 		if (!res || prev == res) {
-			return;
+			break;
 		}
 
 		if (res->IsNPC() && ((NPC*)res)->Brain()) {
@@ -12590,6 +12590,10 @@ void Commands::Command_Yell(Client* client, Seperator* sep) {
 		prev = res;
 		res = nullptr;
 	} while (cycleAll);
+
+	if (alreadyYelled) {
+		client->GetPlayer()->GetZone()->CallGuardsForHelp(client->GetPlayer());
+	}
 
 	if (!player->IsEngagedInEncounter()) {
 		if (player->GetInfoStruct()->get_engaged_encounter()) {
