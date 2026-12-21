@@ -1591,6 +1591,7 @@ void LuaInterface::RegisterFunctions(lua_State* state) {
 	lua_register(state, "CancelSpell", EQ2Emu_lua_CancelSpell);
 	lua_register(state, "RemoveStealth", EQ2Emu_lua_RemoveStealth);
 	lua_register(state, "RemoveInvis", EQ2Emu_lua_RemoveInvis);
+	lua_register(state, "CanStartHeroicOpportunity", EQ2Emu_lua_CanStartHeroicOpportunity);
 	lua_register(state, "StartHeroicOpportunity", EQ2Emu_lua_StartHeroicOpportunity);
 	lua_register(state, "CopySpawnAppearance", EQ2Emu_lua_CopySpawnAppearance);
 	lua_register(state, "SetSpellTriggerCount", EQ2Emu_lua_SetSpellTriggerCount);
