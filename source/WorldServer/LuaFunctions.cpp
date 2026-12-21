@@ -9804,6 +9804,37 @@ int EQ2Emu_lua_RemoveInvis(lua_State* state) {
 	return 0;
 }
 
+/// <summary>The enemy a heroic opportunity started by this caster would be fought against: the caster's target, or,
+/// when that is a friend (after a heal or a buff), the friend's target. Returns nullptr when it is not an attackable,
+/// living NPC.</summary>
+static Spawn* GetHeroicOpportunityEnemy(Spawn* caster, Spawn* targetOverride) {
+	Spawn* target = caster->GetTarget();
+	if (!target)
+		target = targetOverride;
+	if (!target)
+		return nullptr;
+
+	if (!target->IsNPC() && target->GetTarget())
+		target = target->GetTarget();
+
+	if (!target->IsNPC() || target->IsPet() || !target->Alive() || !target->GetAttackable())
+		return nullptr;
+
+	return target;
+}
+
+int EQ2Emu_lua_CanStartHeroicOpportunity(lua_State* state) {
+	if (!lua_interface)
+		return 0;
+
+	Spawn* caster = lua_interface->GetSpawn(state);
+	lua_interface->ResetFunctionStack(state);
+
+	bool can_start = caster && caster->IsPlayer() && GetHeroicOpportunityEnemy(caster, nullptr) != nullptr;
+	lua_interface->SetBooleanValue(state, can_start);
+	return 1;
+}
+
 int EQ2Emu_lua_StartHeroicOpportunity(lua_State* state) {
 	if (!lua_interface)
 		return 0;
@@ -9823,29 +9854,21 @@ int EQ2Emu_lua_StartHeroicOpportunity(lua_State* state) {
 		return 0;
 	}
 
-	Spawn* target = caster->GetTarget();
-	if (!target && !targetOverride) {
-		lua_interface->LogError("%s: LUA StartHeroicOpportunity command error: target is not valid", lua_interface->GetScriptName(state));
-		return 0;
-	}
-	
-	if(!target)
-		target = targetOverride;
-
 	Client* client = ((Player*)caster)->GetClient();
 	if (!client) {
 		lua_interface->LogError("%s: LUA StartHeroicOpportunity command error: unable to get a client for the given caster", lua_interface->GetScriptName(state));
 		return 0;
 	}
 
-	// A heal or buff leaves a friendly target selected: start the HO on that target's target instead.
-	if (!target->IsNPC() && target->GetTarget())
-		target = target->GetTarget();
-
-	if (!target->IsNPC() || target->IsPet() || !target->Alive() || !target->GetAttackable()) {
+	Spawn* target = GetHeroicOpportunityEnemy(caster, targetOverride);
+	if (!target) {
 		client->SimpleMessage(CHANNEL_COLOR_RED, "You must target an enemy to start a heroic opportunity.");
 		return 0;
 	}
+
+	// The starter is the caster's first blow: it engages the enemy like a hostile spell would.
+	caster->CheckEncounterState((Entity*)target);
+	((NPC*)target)->AddHate((Entity*)caster, 50);
 
 	HeroicOP* ho = master_ho_list.GetHeroicOP(class_id);
 	if (ho) {

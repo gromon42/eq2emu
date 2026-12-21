@@ -450,6 +450,7 @@ int EQ2Emu_lua_RemoveSpawnSpellBonus(lua_State* state);
 int EQ2Emu_lua_CancelSpell(lua_State* state);
 int EQ2Emu_lua_RemoveStealth(lua_State* state);
 int EQ2Emu_lua_RemoveInvis(lua_State* state);
+int EQ2Emu_lua_CanStartHeroicOpportunity(lua_State* state);
 int EQ2Emu_lua_StartHeroicOpportunity(lua_State* state);
 int EQ2Emu_lua_CopySpawnAppearance(lua_State* state);
 int EQ2Emu_lua_RemoveTriggerFromSpell(lua_State* state);
