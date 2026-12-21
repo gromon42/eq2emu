@@ -5672,6 +5672,189 @@ void ZoneServer::SendYellPacket(Spawn* yeller, float max_distance) {
 	MClientList.releasereadlock(__FUNCTION__, __LINE__);
 }
 
+bool ZoneServer::IsYellGuardFaction(int32 faction_id) {
+	if (faction_id == 0)
+		return false;
+
+	string list = rule_manager.GetZoneRule(GetZoneID(), R_Combat, YellGuardFactions)->GetString();
+	size_t start = 0;
+	while (start <= list.length()) {
+		size_t end = list.find(',', start);
+		if (end == string::npos)
+			end = list.length();
+
+		string token = list.substr(start, end - start);
+		if (!token.empty() && strtoul(token.c_str(), nullptr, 10) == faction_id)
+			return true;
+
+		start = end + 1;
+	}
+
+	return false;
+}
+
+bool ZoneServer::IsYellGuard(Spawn* spawn) {
+	if (!spawn || !spawn->IsNPC() || !spawn->Alive() || spawn->IsPet() || spawn->IsBot())
+		return false;
+
+	NPC* npc = (NPC*)spawn;
+	if (!npc->Brain() || npc->GetOwner() || npc->GetMerchantID() > 0)
+		return false;
+
+	string name = npc->GetName() ? npc->GetName() : "";
+	string sub_title = npc->GetSubTitle() ? npc->GetSubTitle() : "";
+	std::transform(name.begin(), name.end(), name.begin(), ::tolower);
+	std::transform(sub_title.begin(), sub_title.end(), sub_title.begin(), ::tolower);
+
+	bool guard_by_name = name.rfind("guard ", 0) == 0 || name.rfind("sentry ", 0) == 0;
+
+	// Unfactioned NPCs (Commonlands, Kelethin and Freeport district guards) only count when named "Guard X" / "Sentry X":
+	// sub_title "<Guard>" alone also tags hostile faction-0 gangs such as the East Freeport Dreadnaughts.
+	if (npc->GetFactionID() == 0)
+		return guard_by_name;
+
+	if (!IsYellGuardFaction(npc->GetFactionID()))
+		return false;
+
+	if (guard_by_name)
+		return true;
+
+	static const char* const guard_words[] = { "guard", "sentry", "sentinel", "militia", "watch", "captain", "sergeant", "lieutenant", "defender", "knight" };
+	for (const char* word : guard_words) {
+		if (name.find(word) != string::npos || sub_title.find(word) != string::npos)
+			return true;
+	}
+
+	return false;
+}
+
+int32 ZoneServer::CallGuardsForHelp(Player* yeller) {
+	if (!yeller || !yeller->Alive())
+		return 0;
+
+	float radius = rule_manager.GetZoneRule(GetZoneID(), R_Combat, YellGuardRadius)->GetFloat();
+	if (radius <= 0.0f)
+		return 0;
+
+	int32 max_responders = rule_manager.GetZoneRule(GetZoneID(), R_Combat, YellGuardMaxResponders)->GetInt32();
+
+	vector<Entity*> victims;
+	victims.push_back(yeller);
+
+	GroupMemberInfo* gmi = yeller->GetGroupMemberInfo();
+	if (gmi && gmi->group_id) {
+		world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
+		PlayerGroup* group = world.GetGroupManager()->GetGroup(gmi->group_id);
+		if (group) {
+			group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+			deque<GroupMemberInfo*>* members = group->GetMembers();
+			for (size_t i = 0; i < members->size(); i++) {
+				Entity* member = members->at(i)->member;
+				if (!member || member == yeller || member->GetZone() != this || !member->Alive())
+					continue;
+
+				if (member->GetDistance(yeller) <= radius)
+					victims.push_back(member);
+			}
+			group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+		}
+		world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
+	}
+
+	size_t victim_count = victims.size();
+	for (size_t i = 0; i < victim_count; i++) {
+		if (victims[i]->GetPet())
+			victims.push_back(victims[i]->GetPet());
+	}
+
+	set<int32> hater_ids;
+	for (Entity* victim : victims) {
+		victim->MHatedBy.lock();
+		hater_ids.insert(victim->HatedBy.begin(), victim->HatedBy.end());
+		victim->MHatedBy.unlock();
+	}
+
+	vector<NPC*> attackers;
+	for (int32 id : hater_ids) {
+		Spawn* spawn = GetSpawnByID(id);
+		if (!spawn || !spawn->IsNPC() || !spawn->Alive() || !((NPC*)spawn)->Brain() || spawn->GetAttackable() == 0)
+			continue;
+
+		NPC* mob = (NPC*)spawn;
+		int8 state = mob->GetLockedNoLoot();
+
+		// Guards only join encounters /yell has opened; a still-locked encounter stays the players' own.
+		if (state == ENCOUNTER_STATE_LOCKED || state == ENCOUNTER_STATE_OVERMATCHED)
+			continue;
+
+		if (mob->GetOwner() && (mob->GetOwner()->IsPlayer() || mob->GetOwner()->IsBot()))
+			continue;
+
+		if (mob->IsPrivateSpawn() || IsYellGuard(mob) || IsYellGuardFaction(mob->GetFactionID()))
+			continue;
+
+		attackers.push_back(mob);
+	}
+
+	if (attackers.empty())
+		return 0;
+
+	std::vector<std::pair<int32, float>> nearby = GetSpawnsByDistance(yeller, radius, false);
+	set<int32> aggro_taken;
+	int32 responders = 0;
+
+	for (const auto& entry : nearby) {
+		if (max_responders > 0 && responders >= max_responders)
+			break;
+
+		Spawn* spawn = GetSpawnByID(entry.first);
+		if (!IsYellGuard(spawn))
+			continue;
+
+		NPC* guard = (NPC*)spawn;
+		if (guard->EngagedInCombat() || guard->m_runningBack || guard->IsMezzedOrStunned())
+			continue;
+
+		// No help for enemies of the guard's city, nor for whoever the guard is already after.
+		if (yeller->GetFactions()->ShouldAttack(guard->GetFactionID()) || guard->Brain()->GetHate(yeller) > 0)
+			continue;
+
+		vector<int32>* friendly = master_faction_list.GetFriendlyFactions(guard->GetFactionID());
+		bool answered = false;
+
+		for (NPC* mob : attackers) {
+			if (!mob->Alive() || !guard->AttackAllowed(mob))
+				continue;
+
+			if (friendly && std::find(friendly->begin(), friendly->end(), mob->GetFactionID()) != friendly->end())
+				continue;
+
+			guard->AddHate(mob, 50);
+			answered = true;
+
+			if (aggro_taken.count(mob->GetID()) == 0) {
+				Entity* most_hated = mob->Brain()->GetMostHated();
+				sint32 top_hate = most_hated ? mob->Brain()->GetHate(most_hated) : 0;
+				sint32 guard_hate = mob->Brain()->GetHate(guard);
+
+				mob->Brain()->AddHate(guard, (top_hate - guard_hate) + 1);
+				aggro_taken.insert(mob->GetID());
+			}
+		}
+
+		if (!answered)
+			continue;
+
+		responders++;
+		LogWrite(NPC_AI__DEBUG, 0, "NPC_AI", "%s answers %s's yell for help.", guard->GetName(), yeller->GetName());
+
+		if (yeller->GetClient())
+			yeller->GetClient()->Message(CHANNEL_NARRATIVE, "%s answers your call for help!", guard->GetName());
+	}
+
+	return responders;
+}
+
 void ZoneServer::SendSpellFailedPacket(Client* client, int16 error){
 	if(!client)
 		return;
