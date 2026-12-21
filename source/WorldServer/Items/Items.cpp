@@ -3766,6 +3766,10 @@ EQ2Packet* PlayerItemList::serialize(Player* player, int16 version){
 		packet_count = size;
 		
 		int16 new_index = 0;
+		if (firstRun) {
+			old_client_sent_ids.clear();
+			old_client_sent_values.clear();
+		}
 		for(int16 i = 0; i < indexed_items.size(); i++){
 			item = indexed_items[i];
 			if(item && item->details.new_item)
@@ -3775,9 +3779,22 @@ EQ2Packet* PlayerItemList::serialize(Player* player, int16 version){
 				item->details.new_item = true;
 				continue;
 			}
+
+			if (item && version <= 561 && !firstRun && !item->details.new_item) {
+				// The client numbers an item sent with 0xFF itself, counting down from where its own counter is, not
+				// from this index: an item it has not seen here yet must carry an index of its own instead.
+				map<int32, int32>::iterator sent = old_client_sent_ids.find(i);
+				if (sent == old_client_sent_ids.end() || sent->second != item->details.unique_id) {
+					item->details.new_item = true;
+					item->details.new_index = 0;
+				}
+			}
 			
-			if (item && item->details.item_id > 0)
+			if (item && item->details.item_id > 0) {
 				AddItemToPacket(packet, player, item, i, false, new_index);
+				if (version <= 561)
+					old_client_sent_ids[i] = item->details.unique_id;
+			}
 			
 		}
 
@@ -3805,10 +3822,51 @@ EQ2Packet* PlayerItemList::serialize(Player* player, int16 version){
 	return app;
 }
 
+int32 PlayerItemList::ResolveOldClientIndex(int32 client_index, const char* action) {
+	int32 index = 0xFFFFFFFF;
+	const char* rule = "no match";
+	MPlayerItems.readlock(__FUNCTION__, __LINE__);
+	if (client_index <= 255) {
+		map<int32, int32>::iterator sent = old_client_sent_values.find(255 - client_index);
+		if (sent != old_client_sent_values.end() && sent->second == 0xFF) {
+			index = 255 - client_index;
+			rule = "first packet, 255 - index";
+		}
+	}
+	else {
+		for (map<int32, int32>::iterator sent = old_client_sent_values.begin(); sent != old_client_sent_values.end(); sent++) {
+			if (sent->second == client_index) {
+				index = sent->first;
+				rule = "index the server sent";
+				break;
+			}
+		}
+	}
+	if (index == 0xFFFFFFFF) {
+		// Not a number this server handed out: keep the old guess, and log it so the client's rule can be checked.
+		if (client_index <= 255) {
+			index = 255 - client_index;
+		}
+		else if (client_index == 256) {
+			index = GetFirstNewItem();
+		}
+		else {
+			index = GetNewItemByIndex((int16)(client_index - 255));
+		}
+		rule = "fallback guess";
+	}
+	map<int32, Item*>::iterator found = indexed_items.find(index);
+	Item* item = (found != indexed_items.end()) ? found->second : nullptr;
+	LogWrite(ITEM__INFO, 0, "ExamineTrace", "%s client index %u -> server index %d = %s (unique id %u) by %s", action, client_index, (sint32)index, item ? item->name.c_str() : "nothing", item ? item->details.unique_id : 0, rule);
+	MPlayerItems.releasereadlock(__FUNCTION__, __LINE__);
+	return index;
+}
+
 int16 PlayerItemList::GetFirstNewItem() {
 	int16 new_item_slot = 0;
 	for(int16 i = 0; i < indexed_items.size(); i++){
-		Item* item = indexed_items[i];
+		map<int32, Item*>::iterator found = indexed_items.find(i);
+		Item* item = (found != indexed_items.end()) ? found->second : nullptr;
 		if(item && item->details.new_item) {
 			return i;
 		}
@@ -3819,7 +3877,8 @@ int16 PlayerItemList::GetFirstNewItem() {
 int16 PlayerItemList::GetNewItemByIndex(int16 in_index) {
 	int16 new_item_slot = 0;
 	for(int16 i = 0; i < indexed_items.size(); i++){
-		Item* item = indexed_items[i];
+		map<int32, Item*>::iterator found = indexed_items.find(i);
+		Item* item = (found != indexed_items.end()) ? found->second : nullptr;
 		if(item && item->details.new_item) {
 			new_item_slot++;
 			int16 actual_index = in_index - new_item_slot;
@@ -3973,13 +4032,19 @@ void PlayerItemList::AddItemToPacket(PacketStruct* packet, Player* player, Item*
 				/* DoF client and earlier side automatically assigns indexes
 				** we have to send 0xFF or else all index is set to 255 on client
 				** and then examine inventory won't work */
-				LogWrite(ITEM__DEBUG, 0, "%s Offset index %u bag id %u (new index %u, set index %u)",item->name.c_str(),i, item->details.bag_id, new_index, item->details.new_index);
+				int32 sent_index = 0xFF;
 				if(item->details.new_item) {
-					item->details.new_index = new_index + i; // we have to offset in this way to get consistent indexes for the client to send back
-					packet->setSubstructArrayDataByName("items", "index", 0xFF+item->details.new_index, 0, i);
+					// Fixed for the item's whole stay at this index, so the client always sends the same number back.
+					if (item->details.new_index == 0)
+						item->details.new_index = i + 1;
+					sent_index = 0xFF + item->details.new_index;
 				}
-				else {
-					packet->setSubstructArrayDataByName("items", "index", 0xFF, 0, i);
+				packet->setSubstructArrayDataByName("items", "index", sent_index, 0, i);
+				if (old_client_sent_values.count(i) == 0 || old_client_sent_values[i] != sent_index || old_client_sent_ids.count(i) == 0 || old_client_sent_ids[i] != item->details.unique_id) {
+					old_client_sent_values[i] = sent_index;
+					LogWrite(ITEM__INFO, 0, "ExamineTrace", "%s: sent index %u = %s (unique id %u, bag %d slot %u)%s", player->GetName(), i, item->name.c_str(), item->details.unique_id, item->details.inv_slot_id, item->details.slot_id, sent_index == 0xFF ? ", numbered by the client" : "");
+					if (sent_index != 0xFF)
+						LogWrite(ITEM__INFO, 0, "ExamineTrace", "%s: index %u sent as client index %u", player->GetName(), i, sent_index);
 				}
 		}
 		else {
@@ -4646,6 +4711,8 @@ void PlayerItemList::ResetPackets() {
 	orig_packet = 0;
 	xor_packet = 0;
 	packet_count = 0;
+	old_client_sent_ids.clear();
+	old_client_sent_values.clear();
 	MPlayerItems.releasewritelock(__FUNCTION__, __LINE__);
 }
 

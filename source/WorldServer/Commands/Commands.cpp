@@ -2132,18 +2132,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 					
 					LogWrite(COMMAND__DEBUG, 5, "Command", "/info inventory item original index %u", item_index);
 					if(client->GetVersion() <= 561) {
-						if(item_index <= 255) {
-							item_index = 255 - item_index;
-						}
-						else {
-							if(item_index == 256) { // first "new" item to inventory is assigned index 256 by client
-								item_index = client->GetPlayer()->item_list.GetFirstNewItem();
-							}
-							else {
-								// otherwise the slot has to be mapped out depending on the amount of new items + index sent in
-								item_index = client->GetPlayer()->item_list.GetNewItemByIndex((int16)item_index - 255);
-							}
-						}
+						item_index = client->GetPlayer()->item_list.ResolveOldClientIndex(item_index, "/info inventory");
 					}
 					Item* item = client->GetPlayer()->item_list.GetItemFromIndex(item_index);
 					if(item){
@@ -2377,18 +2366,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 				int32 item_index = atoul(sep->arg[0]);
 				
 			if(client->GetVersion() <= 561) {
-				if(item_index <= 255) {
-					item_index = 255 - item_index;
-				}
-				else {
-					if(item_index == 256) { // first "new" item to inventory is assigned index 256 by client
-						item_index = client->GetPlayer()->item_list.GetFirstNewItem();
-					}
-					else {
-						// otherwise the slot has to be mapped out depending on the amount of new items + index sent in
-						item_index = client->GetPlayer()->item_list.GetNewItemByIndex((int16)item_index - 255);
-					}
-				}
+				item_index = client->GetPlayer()->item_list.ResolveOldClientIndex(item_index, "/use");
 			}
 			
 				Item* item = player->item_list.GetItemFromIndex(item_index);
@@ -11739,18 +11717,7 @@ void Commands::Command_ConsumeFood(Client* client, Seperator* sep) {
 		int32 slot = atoul(sep->arg[0]);
 		if (client->GetVersion() <= 373) {
 			if(client->GetVersion() <= 561) {
-				if(slot <= 255) {
-					slot = 255 - slot;
-				}
-				else {
-					if(slot == 256) { // first "new" item to inventory is assigned index 256 by client
-						slot = client->GetPlayer()->item_list.GetFirstNewItem();
-					}
-					else {
-						// otherwise the slot has to be mapped out depending on the amount of new items + index sent in
-						slot = client->GetPlayer()->item_list.GetNewItemByIndex((int16)slot - 255);
-					}
-				}
+				slot = client->GetPlayer()->item_list.ResolveOldClientIndex(slot, "consume");
 			}
 			
 			Item* item = client->GetPlayer()->item_list.GetItemFromIndex(slot);
