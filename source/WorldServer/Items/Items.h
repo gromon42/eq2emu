@@ -1246,9 +1246,22 @@ public:
 
 	int16	GetFirstNewItem();
 	int16	GetNewItemByIndex(int16 in_index);
+
+	/// <summary>Turns the inventory index a client of version 561 or older sends (/info inventory, /use, food) into
+	/// the server index of the item it means. Those clients number items themselves: the items of the first
+	/// inventory packet count down from 255 in packet order, and every item added later keeps the index the
+	/// server sent with it (256 + its server index). Returns 0xFFFFFFFF when no item matches.</summary>
+	/// <param name="client_index">The index the client sent.</param>
+	/// <param name="action">What the client asked for, for the log.</param>
+	int32	ResolveOldClientIndex(int32 client_index, const char* action);
 	
 	Mutex MPlayerItems;
 private:
+	/// <summary>Unique id of the item last sent to an old client at each server index, so an item the client has
+	/// not seen at that index yet gets an index of its own instead of one the client would number itself.</summary>
+	map<int32, int32> old_client_sent_ids;
+	/// <summary>Index value last sent at each server index, to log only changes.</summary>
+	map<int32, int32> old_client_sent_values;
 	void AddItemToPacket(PacketStruct* packet, Player* player, Item* item, int16 i, bool overflow = false, int16 new_index = 0);
 	void Stack(Item* orig_item, Item* item);
 	int16 packet_count;
