@@ -149,7 +149,12 @@ public:
 	
 	int8 GetTotalBuildComponents();
 	bool ProvidedAllRequiredComponents(Client* client, vector<Item*>* player_components, vector<pair<int32,int16>>* player_component_pair_qty);
-	bool PlayerHasComponentByItemID(Client* client, vector<Item*>* player_components, vector<pair<int32,int16>>* player_component_pair_qty, int32 item_id, int8 required_qty);
+	/// <summary>Takes a slot's quantity from one of its item choices, the client's picked stacks first, then any other
+	/// stack of that item in the bags. Locks every stack it uses and adds it to locked_items.</summary>
+	/// <param name="stack_left">What each stack still holds after the slots already filled, by unique id.</param>
+	/// <param name="allocation">Receives (unique id, quantity) for every stack used.</param>
+	/// <returns>false when no choice has enough, or a stack cannot be locked.</returns>
+	bool AllocateComponent(Client* client, const vector<int32>& item_ids, int16 required, const map<int32, int16>& picked_qty, map<int32, int16>& stack_left, vector<Item*>* locked_items, vector<pair<int32, int16>>* allocation);
 	int8 GetItemRequiredQuantity(int32 item_id);
 private:
 	int32 id;
