@@ -1277,6 +1277,7 @@ void LuaInterface::RegisterFunctions(lua_State* state) {
 	lua_register(state, "GetZoneName", EQ2Emu_lua_GetZoneName);
 	lua_register(state, "GetZoneID", EQ2Emu_lua_GetZoneID);
 	lua_register(state, "Zone", EQ2Emu_lua_Zone);
+	lua_register(state, "ZoneToPlayer", EQ2Emu_lua_ZoneToPlayer);
 	lua_register(state, "AddHate", EQ2Emu_lua_AddHate);
 	lua_register(state, "IsAlive", EQ2Emu_lua_IsAlive);
 	lua_register(state, "IsSpawnGroupAlive", EQ2Emu_lua_IsSpawnGroupAlive);

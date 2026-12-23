@@ -5177,12 +5177,17 @@ void Spawn::GetSpawnLottoEntries(int32 item_id, std::map<int32, int32>* out_entr
 	}
 }
 
-void Spawn::GetSpawnNeedGreedEntries(int32 item_id, bool need_item, std::map<int32, int32>* out_entries) {
-	if (!out_entries)
+void Spawn::GetSpawnNeedGreedRequests(int32 item_id, std::map<int32, bool>* out_requests) {
+	if (!out_requests)
 		return;
 
 	for (auto [itr, rangeEnd] = need_greed_items.equal_range(item_id); itr != rangeEnd; itr++) {
-		out_entries->insert(std::make_pair(itr->second.first, (int32)MakeRandomInt(0, 100)));
+		out_requests->insert(std::make_pair(itr->second.first, itr->second.second));
+	}
+
+	// 0xFFFFFFFF represents selecting "All" on the loot screen
+	for (auto [itr, rangeEnd] = need_greed_items.equal_range(0xFFFFFFFF); itr != rangeEnd; itr++) {
+		out_requests->insert(std::make_pair(itr->second.first, itr->second.second));
 	}
 }
 

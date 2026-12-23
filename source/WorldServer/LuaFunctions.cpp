@@ -1811,6 +1811,50 @@ int EQ2Emu_lua_Zone(lua_State* state) {
 	return 0;
 }
 
+int EQ2Emu_lua_ZoneToPlayer(lua_State* state) {
+	if (!lua_interface)
+		return 0;
+	Spawn* player = lua_interface->GetSpawn(state);
+	Spawn* target = lua_interface->GetSpawn(state, 2);
+	lua_interface->ResetFunctionStack(state);
+
+	if (!player || !target || !player->IsPlayer() || !target->IsPlayer() || player == target) {
+		lua_interface->SetBooleanValue(state, false);
+		return 1;
+	}
+
+	Client* client = ((Player*)player)->GetClient();
+	ZoneServer* zone = target->GetZone();
+	if (!client || !zone || !client->CheckZoneAccess(zone->GetZoneName())) {
+		lua_interface->SetBooleanValue(state, false);
+		return 1;
+	}
+
+	if (zone == player->GetZone()) {
+		player->SetX(target->GetX());
+		player->SetY(target->GetY());
+		player->SetZ(target->GetZ());
+		player->SetHeading(target->GetHeading());
+		EQ2Packet* packet = client->GetPlayer()->Move(target->GetX(), target->GetY(), target->GetZ(), client->GetVersion(), target->GetHeading() + 180.0f);
+		client->QueuePacket(packet);
+		lua_interface->SetBooleanValue(state, true);
+		return 1;
+	}
+
+	player->SetX(target->GetX());
+	player->SetY(target->GetY());
+	player->SetZ(target->GetZ());
+	player->SetHeading(target->GetHeading());
+	if (zone->IsInstanceZone()) {
+		client->Zone(zone->GetInstanceID(), false, true);
+	}
+	else {
+		client->Zone(zone->GetZoneName(), false);
+	}
+	lua_interface->SetBooleanValue(state, true);
+	return 1;
+}
+
 int EQ2Emu_lua_AddSpawnAccess(lua_State* state) {
 	if (!lua_interface)
 		return 0;
