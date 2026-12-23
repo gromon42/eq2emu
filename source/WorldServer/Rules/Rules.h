@@ -201,6 +201,8 @@ enum RuleType {
 	MinZoneAccessOverrideStatus,
 	XPMultiplier,
 	TSXPMultiplier,
+	LowLevelXPBonus,
+	LowLevelXPBonusMaxLevel,
 	WeatherEnabled,
 	WeatherType,
 	MinWeatherSeverity,

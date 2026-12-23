@@ -1073,6 +1073,46 @@ void Client::SendZoneInfo() {
 	SendIgnoreList();
 }
 
+void Client::ApplyGroupOptionsToGroup() {
+	if (!GetPlayer()->GetGroupMemberInfo() || !GetPlayer()->GetGroupMemberInfo()->leader) {
+		return;
+	}
+
+	InfoStruct* info = GetPlayer()->GetInfoStruct();
+	world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
+	PlayerGroup* group = world.GetGroupManager()->GetGroup(GetPlayer()->GetGroupMemberInfo()->group_id);
+	if (group) {
+		bool isLeadGroup = group->IsInRaidGroup(group->GetID(), true);
+		bool isInRaid = group->IsInRaidGroup(group->GetID());
+		if (!isInRaid || isLeadGroup) {
+			GroupOptions goptions;
+			goptions.loot_method = info->get_group_loot_method();
+			goptions.loot_items_rarity = info->get_group_loot_items_rarity();
+			goptions.auto_split = info->get_group_auto_split();
+			goptions.default_yell = info->get_group_default_yell();
+			goptions.group_lock_method = info->get_group_lock_method();
+			goptions.group_autolock = info->get_group_autolock();
+			goptions.solo_autolock = info->get_group_solo_autolock();
+			goptions.auto_loot_method = info->get_group_auto_loot_method();
+			goptions.last_looted_index = 0;
+			group->SetDefaultGroupOptions(&goptions);
+			// update group options with peers
+			std::vector<int32> raidGroups;
+			group->GetRaidGroups(&raidGroups);
+			for (auto group_itr = raidGroups.begin(); group_itr != raidGroups.end(); group_itr++) {
+				PlayerGroup* otherGroup = world.GetGroupManager()->GetGroup((*group_itr));
+				if (otherGroup)
+					otherGroup->SetDefaultGroupOptions(&goptions);
+			}
+			peer_manager.sendPeersNewGroupRequest("", 0, group->GetID(), "", "", &goptions, "", &raidGroups, true);
+		}
+		else {
+			SimpleMessage(CHANNEL_COLOR_YELLOW, "Group options may only be changed by raid leader.");
+		}
+	}
+	world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
+}
+
 void Client::SendDefaultGroupOptions() {
 	/*
 	0 - loot method
@@ -1223,41 +1263,7 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 				database.insertCharacterProperty(this, CHAR_PROPERTY_GROUPSOLOAUTOLOCK, (char*)std::to_string(solo_autolock).c_str());
 				database.insertCharacterProperty(this, CHAR_PROPERTY_AUTOLOOTMETHOD, (char*)std::to_string(auto_loot_method).c_str());
 
-				if (this->GetPlayer()->GetGroupMemberInfo() && this->GetPlayer()->GetGroupMemberInfo()->leader)
-				{
-					world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
-					PlayerGroup* group = world.GetGroupManager()->GetGroup(this->GetPlayer()->GetGroupMemberInfo()->group_id);
-					if (group)
-					{
-						bool isLeadGroup = group->IsInRaidGroup(group->GetID(), true);
-						bool isInRaid = group->IsInRaidGroup(group->GetID());
-						if (!isInRaid || isLeadGroup) {
-							GroupOptions goptions;
-							goptions.loot_method = loot_method;
-							goptions.loot_items_rarity = loot_items_rarity;
-							goptions.auto_split = auto_split_coin;
-							goptions.default_yell = default_yell_method;
-							goptions.group_autolock = autolock;
-							goptions.solo_autolock = solo_autolock;
-							goptions.auto_loot_method = auto_loot_method;
-							group->SetDefaultGroupOptions(&goptions);
-							// update group options with peers
-							std::vector<int32> raidGroups;
-							group->GetRaidGroups(&raidGroups);
-							std::vector<int32>::iterator group_itr;
-							for (group_itr = raidGroups.begin(); group_itr != raidGroups.end(); group_itr++) {
-								PlayerGroup* otherGroup = world.GetGroupManager()->GetGroup((*group_itr));
-								if (otherGroup)
-									otherGroup->SetDefaultGroupOptions(&goptions);
-							}
-							peer_manager.sendPeersNewGroupRequest("", 0, group->GetID(), "", "", &goptions, "", &raidGroups, true);
-						}
-						else {
-							SimpleMessage(CHANNEL_COLOR_YELLOW, "Group options may only be changed by raid leader.");
-						}
-					}
-					world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
-				}
+				ApplyGroupOptionsToGroup();
 			}
 			safe_delete(packet);
 		}

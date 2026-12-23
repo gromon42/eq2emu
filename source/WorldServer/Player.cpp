@@ -4323,6 +4323,11 @@ bool Player::AddXP(int32 xp_amount){
 	xp_amount += (int32)(((float)xp_amount) * stats[ITEM_STAT_COMBATEXPMOD]) / 100;
 	MStats.unlock();
 
+	if (GetLevel() <= rule_manager.GetGlobalRule(R_Player, LowLevelXPBonusMaxLevel)->GetInt16()) {
+		float bonusPercent = rule_manager.GetGlobalRule(R_Player, LowLevelXPBonus)->GetFloat();
+		xp_amount += (int32)(((float)xp_amount) * bonusPercent / 100.0f);
+	}
+
 	if(GetInfoStruct()->get_xp_debt())
 	{
 		float expRatioToDebt = rule_manager.GetGlobalRule(R_Combat, ExperienceToDebt)->GetFloat()/100.0f;

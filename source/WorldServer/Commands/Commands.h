@@ -451,6 +451,7 @@ public:
 	void Command_ShareQuest(Client* client, Seperator* sep);
 	void Command_Yell(Client* client, Seperator* sep);
 	void Command_SetAutoLootMode(Client* client, Seperator* sep);
+	void Command_LootMethod(Client* client, Seperator* sep);
 	void Command_AutoAttack(Client* client, Seperator* sep);
 	void Command_Assist(Client* client, Seperator* sep);
 	void Command_Target(Client* client, Seperator* sep);
@@ -965,6 +966,7 @@ private:
 #define COMMAND_SHARE_QUEST				533
 
 #define COMMAND_SETAUTOLOOTMODE			534
+#define COMMAND_LOOTMETHOD				811
 #define COMMAND_ASSIST					535
 #define COMMAND_TARGET					536
 #define COMMAND_TARGET_PET				537

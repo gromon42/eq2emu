@@ -174,6 +174,8 @@ int EQ2Emu_lua_GetZone(lua_State* state);
 int EQ2Emu_lua_GetZoneName(lua_State* state);
 int EQ2Emu_lua_GetZoneID(lua_State* state);
 int EQ2Emu_lua_Zone(lua_State* state);
+/// ZoneToPlayer(Player, Target): moves Player next to Target, zoning into Target's zone and instance when needed. Returns true when the move started.
+int EQ2Emu_lua_ZoneToPlayer(lua_State* state);
 int EQ2Emu_lua_ModifyPower(lua_State* state);
 int EQ2Emu_lua_ModifyHP(lua_State* state);
 int EQ2Emu_lua_ModifyTotalPower(lua_State* state);

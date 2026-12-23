@@ -200,6 +200,8 @@ void RuleManager::Init()
 	RULE_INIT(R_Player, VitalityFrequency, "3600");
 	RULE_INIT(R_Player, XPMultiplier, "1.0");
 	RULE_INIT(R_Player, TSXPMultiplier, "1.0");
+	RULE_INIT(R_Player, LowLevelXPBonus, "25.0"); // percent of extra adventure experience while at or below LowLevelXPBonusMaxLevel; 0 disables
+	RULE_INIT(R_Player, LowLevelXPBonusMaxLevel, "19");
 	RULE_INIT(R_Player, MaxAA, "320");
 	RULE_INIT(R_Player, MaxClassAA, "100");
 	RULE_INIT(R_Player, MaxSubclassAA, "100");

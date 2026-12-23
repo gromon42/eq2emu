@@ -28,6 +28,7 @@
 #include "../../common/seperator.h"
 #include "../../common/servertalk.h"
 #include "../WorldDatabase.h"
+#include <algorithm>
 #include "../World.h"
 #include "../../common/ConfigReader.h"
 #include "../VisualStates.h"
@@ -5887,6 +5888,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 		case COMMAND_SHARE_QUEST: { Command_ShareQuest(client, sep); break; }
 		case COMMAND_YELL: { Command_Yell(client, sep); break; }
 		case COMMAND_SETAUTOLOOTMODE: { Command_SetAutoLootMode(client, sep); break; }
+		case COMMAND_LOOTMETHOD: { Command_LootMethod(client, sep); break; }
 		case COMMAND_ASSIST: { Command_Assist(client, sep); break; }
 		case COMMAND_TARGET: { Command_Target(client, sep); break; }
 		case COMMAND_TARGET_PET: { Command_Target_Pet(client, sep); break; }
@@ -12497,25 +12499,71 @@ void Commands::Command_CurePlayer(Client* client, Seperator* sep)
 */ 
 void Commands::Command_ShareQuest(Client* client, Seperator* sep)
 {
-	if (sep && sep->arg[0] && sep->IsNumber(0)) {
-		int32 quest_id = atoul(sep->arg[0]);
-		
-		bool hasQuest = client->GetPlayer()->HasAnyQuest(quest_id);
-		if(hasQuest) {
-		Quest* quest = master_quest_list.GetQuest(quest_id, false);
-			if(quest) {
-				GroupMemberInfo* gmi = client->GetPlayer()->GetGroupMemberInfo();
-				if (gmi && gmi->group_id) {
-					PlayerGroup* group = world.GetGroupManager()->GetGroup(gmi->group_id);
-					if (group) {
-						group->ShareQuestWithGroup(client, quest);
-					}
-				}
+	Player* player = client->GetPlayer();
+	int32 quest_id = 0;
+
+	if (sep && sep->arg[0][0] && sep->IsNumber(0)) {
+		quest_id = atoul(sep->arg[0]);
+	}
+	else {
+		// the 2006 journal has no share button, so let players pick a quest by part of its name
+		std::string search = (sep && sep->argplus[0][0]) ? sep->argplus[0] : "";
+		std::transform(search.begin(), search.end(), search.begin(), ::tolower);
+
+		vector<pair<int32, string>> matches;
+		player->MPlayerQuests.readlock(__FUNCTION__, __LINE__);
+		for (auto& [id, quest] : *player->GetPlayerQuests()) {
+			if (!quest) {
+				continue;
+			}
+			std::string name = quest->GetName();
+			std::string lowered = name;
+			std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
+			if (!search.empty() && lowered == search) {
+				matches.clear();
+				matches.push_back(std::make_pair(id, name));
+				break;
+			}
+			if (search.empty() || lowered.find(search) != std::string::npos) {
+				matches.push_back(std::make_pair(id, name));
 			}
 		}
-		else {
-			client->SimpleMessage(CHANNEL_COLOR_RED, "Cannot find quest.");
+		player->MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);
+
+		if (matches.empty()) {
+			client->SimpleMessage(CHANNEL_COLOR_RED, search.empty() ? "You have no active quest to share." : "None of your active quests matches that name.");
+			return;
 		}
+		if (search.empty() || matches.size() > 1) {
+			client->SimpleMessage(CHANNEL_COLOR_YELLOW, search.empty() ? "Share a quest with your group: /share_quest <part of its name>" : "Several quests match, be more precise:");
+			for (auto& match : matches) {
+				client->Message(CHANNEL_COLOR_YELLOW, "  %s", match.second.c_str());
+			}
+			return;
+		}
+		quest_id = matches[0].first;
+	}
+
+	if (!player->HasAnyQuest(quest_id)) {
+		client->SimpleMessage(CHANNEL_COLOR_RED, "Cannot find quest.");
+		return;
+	}
+
+	Quest* quest = master_quest_list.GetQuest(quest_id, false);
+	if (!quest) {
+		client->SimpleMessage(CHANNEL_COLOR_RED, "Cannot find quest.");
+		return;
+	}
+
+	GroupMemberInfo* gmi = player->GetGroupMemberInfo();
+	PlayerGroup* group = (gmi && gmi->group_id) ? world.GetGroupManager()->GetGroup(gmi->group_id) : nullptr;
+	if (!group) {
+		client->SimpleMessage(CHANNEL_COLOR_RED, "You must be in a group to share a quest.");
+		return;
+	}
+
+	if (group->ShareQuestWithGroup(client, quest)) {
+		client->Message(CHANNEL_COLOR_YELLOW, "You share %s with your group.", quest->GetName());
 	}
 }
 
@@ -12633,6 +12681,38 @@ void Commands::Command_SetAutoLootMode(Client* client, Seperator* sep) {
 		database.insertCharacterProperty(client, CHAR_PROPERTY_AUTOLOOTMETHOD, (char*)std::to_string(mode).c_str());
 		client->SendDefaultGroupOptions();
 	}
+}
+
+/*
+	Function: Command_LootMethod()
+	Purpose	: Set the group loot method by name, for clients whose group options list lacks a method.
+	Example	: /lootmethod need
+*/
+void Commands::Command_LootMethod(Client* client, Seperator* sep) {
+	static const char* names[] = { "leader", "ffa", "lotto", "need", "roundrobin" };
+	static const char* labels[] = { "Leader only", "Free for all", "Lotto", "Need before greed", "Round robin" };
+
+	int8 method = GroupLootMethod::METHOD_MAX_COUNT;
+	if (sep && sep->arg[0][0]) {
+		for (int8 i = 0; i < GroupLootMethod::METHOD_MAX_COUNT; i++) {
+			if (strcasecmp(sep->arg[0], names[i]) == 0) {
+				method = i;
+				break;
+			}
+		}
+	}
+
+	if (method == GroupLootMethod::METHOD_MAX_COUNT) {
+		int8 current = client->GetPlayer()->GetInfoStruct()->get_group_loot_method();
+		client->Message(CHANNEL_COLOR_YELLOW, "Loot method: %s. Usage: /lootmethod leader|ffa|lotto|need|roundrobin", current < GroupLootMethod::METHOD_MAX_COUNT ? labels[current] : "unknown");
+		return;
+	}
+
+	client->GetPlayer()->GetInfoStruct()->set_group_loot_method(method);
+	database.insertCharacterProperty(client, CHAR_PROPERTY_GROUPLOOTMETHOD, (char*)std::to_string(method).c_str());
+	client->SendDefaultGroupOptions();
+	client->ApplyGroupOptionsToGroup();
+	client->Message(CHANNEL_COLOR_YELLOW, "Loot method set to %s.", labels[method]);
 }
 
 /*

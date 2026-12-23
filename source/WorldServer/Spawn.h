@@ -1415,7 +1415,9 @@ public:
 	bool HasSpawnLottoEntry(int32 item_id, int32 spawn_id);
 	void GetSpawnLottoEntries(int32 item_id, std::map<int32, int32>* out_entries);
 	void GetLootItemsList(std::vector<int32>* out_entries);
-	void GetSpawnNeedGreedEntries(int32 item_id, bool need_item, std::map<int32, int32>* out_entries);
+	/// Collects who asked for item_id under need before greed, keyed by spawn id, with whether they asked for need.
+	/// A request for the item itself wins over a "request all" (0xFFFFFFFF) from the same spawn.
+	void GetSpawnNeedGreedRequests(int32 item_id, std::map<int32, bool>* out_requests);
 	
 	bool HasLootWindowCompleted();
 	bool IsLootWindowComplete() { return is_loot_complete; }

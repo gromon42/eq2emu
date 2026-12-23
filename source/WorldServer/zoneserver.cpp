@@ -1424,9 +1424,25 @@ void ZoneServer::LootProcess(Spawn* spawn) {
 					break;
 				}
 				case GroupLootMethod::METHOD_NEED_BEFORE_GREED: {
-					spawn->GetSpawnNeedGreedEntries(item_id, true, &out_entries);
+					std::map<int32, bool> requests;
+					std::map<int32, int32> greed_entries;
+					spawn->GetSpawnNeedGreedRequests(item_id, &requests);
+					for (auto& [requester_id, asked_need] : requests) {
+						bool need = asked_need;
+						Spawn* requester = GetSpawnByID(requester_id, true);
+						// clients up to 561 have no need/greed buttons: need means the item is usable by the requester's class
+						if (requester && requester->IsPlayer() && ((Player*)requester)->GetClient() && ((Player*)requester)->GetClient()->GetVersion() <= 561) {
+							need = tmpItem && tmpItem->CheckClass(requester->GetAdventureClass(), requester->GetTradeskillClass());
+						}
+						if (need) {
+							out_entries.insert(std::make_pair(requester_id, (int32)MakeRandomInt(0, 100)));
+						}
+						else {
+							greed_entries.insert(std::make_pair(requester_id, (int32)MakeRandomInt(0, 100)));
+						}
+					}
 					if (out_entries.size() < 1) {
-						spawn->GetSpawnNeedGreedEntries(item_id, false, &out_entries);
+						out_entries.swap(greed_entries);
 						itemNeed = false;
 					}
 					break;

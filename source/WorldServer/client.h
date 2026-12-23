@@ -279,6 +279,8 @@ public:
 	void	SendPlayerDeathWindow();
 	float	DistanceFrom(Client* client);
 	void	SendDefaultGroupOptions();
+	/// Pushes this player's saved group options to their group (and raid peers) when they lead it.
+	void	ApplyGroupOptionsToGroup();
 	bool	HandleLootItemByID(Spawn* entity, int32 item_id, Spawn* target);
 	bool	HandleLootItem(Spawn* entity, Item* item, Spawn* target = nullptr, bool overrideLootRestrictions = false);
 	void	HandleLootItemRequestPacket(EQApplicationPacket* app);
