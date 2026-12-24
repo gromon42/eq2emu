@@ -2023,6 +2023,8 @@ public:
 	int32 CalculateFormulaBonus(int32 value, float percent_bonus);
 	/// Share of a spell or combat art's damage this entity mitigates: armor for slash/pierce/crush, the matching resist otherwise.
 	float CalculateSpellMitigation(int8 damage_type, int16 attacker_level);
+	/// Brawlers, monks and bruisers deflect blows (all around them) instead of blocking with a shield.
+	bool DeflectsInsteadOfBlocking();
 	
 	float GetStat(int32 item_stat) {
 		float item_chance_or_skill = 0.0f;
