@@ -166,7 +166,7 @@ bool Client::Process() {
 			switch(app->GetOpcode())
 			{
 			case OP_LoginRequestMsg:{
-				DumpPacket(app);
+				// Never dump this packet: it carries the account password in clear text.
 				PacketStruct* packet = configReader.getStruct("LS_LoginRequest", 1);
 				if(packet && packet->LoadPacketData(app->pBuffer,app->size)){
 					version = packet->getType_int16_ByName("version");
