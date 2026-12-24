@@ -2153,7 +2153,7 @@ int32 Spell::CalculateRecastTimer(Entity* caster, float override_timer) {
 	}
 	
 	int32 recast_time = original_recast;
-	float cast_speed = caster->GetInfoStruct()->get_spell_reuse_speed();
+	float cast_speed = caster->GetInfoStruct()->get_spell_reuse_speed() + caster->GetInfoStruct()->get_reuse_speed();
 	if (cast_speed > 0.0f){
 		bool modifiedSpeed = false;
 		if (cast_speed > 0.0f && (modifiedSpeed = true)) // casting speed can only reduce up to half a cast time

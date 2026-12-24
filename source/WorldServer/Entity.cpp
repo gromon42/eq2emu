@@ -1548,6 +1548,9 @@ void Entity::CalculateBonuses(){
 	info->set_block_chance(0);
 	info->set_crit_chance(0);
 	info->set_crit_bonus(0);
+	info->set_mitigation_skill1(0);
+	info->set_mitigation_skill2(0);
+	info->set_mitigation_skill3(0);
 	info->set_potency(0);
 	info->set_hate_mod(0);
 	info->set_reuse_speed(0);
@@ -1584,6 +1587,10 @@ void Entity::CalculateBonuses(){
 	info->set_cur_mitigation(info->get_mitigation_base());
 	
 	sint32 temp_mitigation = static_cast<sint32>(info->get_cur_mitigation()) + info->get_mitigation_modifier();
+	MStats.lock();
+	float armor_mitigation_increase = stats[ITEM_STAT_ARMORMITIGATIONINCREASE];
+	MStats.unlock();
+	temp_mitigation = static_cast<sint32>((float)temp_mitigation * (1.0f + armor_mitigation_increase / 100.0f));
 	temp_mitigation = std::max(temp_mitigation, 0);
 	info->set_cur_mitigation(static_cast<int16>(temp_mitigation));
 	
@@ -1615,8 +1622,18 @@ void Entity::CalculateBonuses(){
 	}
 	prim_power_bonus = floor(float(prim_power_bonus));
 	sta_hp_bonus = floor(float(sta_hp_bonus));
-	SetTotalHP(GetTotalHPBaseInstance() + values->health + sta_hp_bonus);
-	SetTotalPower(GetTotalPowerBaseInstance() + values->power + prim_power_bonus);
+	MStats.lock();
+	float max_hp_flat = stats[ITEM_STAT_MAXHP];
+	float max_hp_pct = stats[ITEM_STAT_MAXHPPERC] + stats[ITEM_STAT_MAXHPPERCFINAL];
+	float max_power_flat = stats[ITEM_STAT_MAXMANA];
+	float max_power_pct = stats[ITEM_STAT_MAXMANAPERC];
+	MStats.unlock();
+	float total_hp = (float)(GetTotalHPBaseInstance() + values->health + sta_hp_bonus) + max_hp_flat;
+	float total_power = (float)(GetTotalPowerBaseInstance() + values->power + prim_power_bonus) + max_power_flat;
+	total_hp *= 1.0f + max_hp_pct / 100.0f;
+	total_power *= 1.0f + max_power_pct / 100.0f;
+	SetTotalHP(std::max((sint32)total_hp, (sint32)1));
+	SetTotalPower(std::max((sint32)total_power, (sint32)0));
 	if(GetHP() > GetTotalHP())
 		SetHP(GetTotalHP());
 	if(GetPower() > GetTotalPower())
@@ -1679,7 +1696,9 @@ void Entity::CalculateBonuses(){
 	
 	float block_pct = 0.0f;
 
-	if(GetAdventureClass() != BRAWLER)
+	int8 adventure_class = GetAdventureClass();
+	bool deflects = (adventure_class == BRAWLER || adventure_class == MONK || adventure_class == BRUISER);
+	if(!deflects)
 	{
 		Item* item = equipment_list.GetItem(EQ2_SECONDARY_SLOT);
 		if(item && item->details.item_id > 0 && item->IsShield()){
@@ -1741,7 +1760,7 @@ void Entity::CalculateBonuses(){
 	float baseAvoidanceStat = stats[ITEM_STAT_BASEAVOIDANCEBONUS];
 	MStats.unlock();
 	
-	float dodge_pct = (baseAvoidanceStat/100.0f) + CalculateSkillStatChance("Defense", ITEM_STAT_DODGECHANCE, 100.0f, defenseStat);
+	float dodge_pct = baseAvoidanceStat + CalculateSkillStatChance("Defense", ITEM_STAT_DODGECHANCE, 100.0f, defenseStat);
 	dodge_pct += dodge_pct * (info->get_cur_avoidance()/100.0f);
 
 	float dodge_actual = dodge_pct * (full_pct_hit / 100.0f) + CalculateLevelStatBonus(GetAgi());
