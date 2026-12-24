@@ -2025,6 +2025,9 @@ public:
 	float CalculateSpellMitigation(int8 damage_type, int16 attacker_level);
 	/// Brawlers, monks and bruisers deflect blows (all around them) instead of blocking with a shield.
 	bool DeflectsInsteadOfBlocking();
+	/// Attack shown on the character sheet: the main-hand weapon's skill plus item bonuses to it (capped), as used to hit.
+	/// Display only; combat reads the skills directly.
+	int16 CalculateAttackRating();
 	
 	float GetStat(int32 item_stat) {
 		float item_chance_or_skill = 0.0f;

@@ -1511,6 +1511,26 @@ float Entity::GetRuleSkillMaxBonus() {
 	return (float)GetLevel()*rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxSkillBonusByLevel)->GetFloat();
 }
 
+int16 Entity::CalculateAttackRating() {
+	Skill* skill = GetSkillByWeaponType(DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE, GetPrimaryWeaponType(), false);
+	if(!skill)
+		return GetInfoStruct()->get_attack_base();
+
+	int32 skill_stat = master_item_list.GetItemStatIDByName(skill->name.data);
+	float item_bonus = 0.0f;
+	MStats.lock();
+	if(skill_stat != 0xFFFFFFFF)
+		item_bonus = stats[skill_stat];
+	item_bonus += stats[ITEM_STAT_WEAPON_SKILLS];
+	MStats.unlock();
+
+	float max_bonus = GetRuleSkillMaxBonus();
+	if(item_bonus > max_bonus)
+		item_bonus = max_bonus;
+
+	return (int16)(skill->current_val + item_bonus);
+}
+
 bool Entity::DeflectsInsteadOfBlocking() {
 	int8 adventure_class = GetAdventureClass();
 	return adventure_class == BRAWLER || adventure_class == MONK || adventure_class == BRUISER;
@@ -1779,6 +1799,8 @@ void Entity::CalculateBonuses(){
 	CalculateApplyWeight();
 	
 	UpdateWeapons();
+
+	info->set_cur_attack(CalculateAttackRating());
 	
 	if(previous_size_mod != info->get_size_mod()) {
 		info_changed = true;
