@@ -49,6 +49,10 @@ using namespace std;
 #include "../common/Common_Defines.h"
 
 #include "LoginServer.h"
+#include <execinfo.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <ctime>
 #include "Commands/Commands.h"
 #include "Factions.h"
 #include "World.h"
@@ -173,6 +177,11 @@ int main(int argc, char** argv) {
 	if (signal(SIGINT, CatchSignal) == SIG_ERR)	{
 		LogWrite(INIT__ERROR, 0, "Init", "Could not set signal handler");
 		return 0;
+	}
+	{
+		// backtrace() loads libgcc on first use; do it now rather than inside a crash.
+		void* warmup[1];
+		backtrace(warmup, 1);
 	}
 	if (signal(SIGSEGV, CatchSignal) == SIG_ERR)	{
 		LogWrite(INIT__ERROR, 0, "Init", "Could not set signal handler");
@@ -676,7 +685,37 @@ ThreadReturnType EQ2ConsoleListener(void* tmp)
 }
 
 #include <fstream>
+
+// Writes the crashing thread's call stack to logs/crash-<epoch>-signal<n>.log, then lets the
+// signal kill the process so the container's watchdog starts a fresh world server instead of
+// the old one spinning on the same fault. Only async-signal-tolerant calls are used.
+static void WriteCrashBacktrace(int sig_num) {
+	char path[96];
+	snprintf(path, sizeof(path), "logs/crash-%ld-signal%d.log", (long)time(nullptr), sig_num);
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0)
+		fd = STDERR_FILENO;
+
+	char header[64];
+	int len = snprintf(header, sizeof(header), "Caught signal %d, call stack:\n", sig_num);
+	if (write(fd, header, len) < 0) {}
+
+	void* frames[64];
+	int count = backtrace(frames, 64);
+	backtrace_symbols_fd(frames, count, fd);
+	if (fd != STDERR_FILENO)
+		close(fd);
+	backtrace_symbols_fd(frames, count, STDERR_FILENO);
+}
+
 void CatchSignal(int sig_num) {
+	if (sig_num == SIGSEGV || sig_num == SIGILL) {
+		WriteCrashBacktrace(sig_num);
+		signal(sig_num, SIG_DFL);
+		raise(sig_num);
+		return;
+	}
+
 	// In rare cases this can be called after the log system is shut down causing a deadlock or crash
 	// when the world shuts down, if this happens again comment out the LogWrite and uncomment the printf
 	if (last_signal != sig_num){
