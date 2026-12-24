@@ -368,8 +368,13 @@ void Spawn::InitializeVisPacketData(Player* player, PacketStruct* vis_packet) {
 			if (player->GetArrowColor(GetLevel()) == ARROW_COLOR_GRAY)
 				if (npc_con == -4)
 					npc_con = -3;
+
+			bool tolerated = npc_con <= -4 && IsNPC() && GetZone() && GetZone()->GuardToleratesPlayers(this);
+			if (tolerated)
+				npc_con = -3;
 			vis_packet->setDataByName("npc_con", npc_con);
-			if (appearance.attackable == 1 && IsNPC() && (player->GetFactions()->GetCon(faction_id) <= -4 || ((NPC*)this)->Brain()->GetHate(player) > 1)) {
+			bool kill_on_sight = !tolerated && player->GetFactions()->GetCon(faction_id) <= -4;
+			if (appearance.attackable == 1 && IsNPC() && (kill_on_sight || ((NPC*)this)->Brain()->GetHate(player) > 1)) {
 				vis_packet->setDataByName("npc_hate", ((NPC*)this)->Brain()->GetHatePercentage(player));
 				vis_packet->setDataByName("show_difficulty_arrows", 1);
 			}
@@ -2577,9 +2582,10 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 		model_type = 145;
 	}
 
-	// Decorations from later content (holiday props, newer furniture) that the client cannot
-	// draw are hidden like spawnHiddenFromClient; anything clickable keeps its model.
-	bool decorative = IsObject() && GetPrimaryCommandListID() == 0 && GetMerchantID() == 0;
+	// Decorations from later content (holiday props, newer furniture, signs with nothing to click)
+	// that the client cannot draw are hidden like spawnHiddenFromClient; anything clickable keeps
+	// its model.
+	bool decorative = (IsObject() || IsSign()) && GetPrimaryCommandListID() == 0 && GetMerchantID() == 0;
 	if (decorative && !ClientHasAppearance(model_type, version)) {
 		model_type = 0;
 		sogaModelType = 0;

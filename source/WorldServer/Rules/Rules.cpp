@@ -285,6 +285,7 @@ void RuleManager::Init()
 	RULE_INIT(R_Combat, YellGuardRadius, "50.0"); // /yell: guards within this distance of the yeller come to help; 0 disables
 	RULE_INIT(R_Combat, YellGuardMaxResponders, "4"); // /yell: nearest guards that answer one call; 0 = no limit
 	RULE_INIT(R_Combat, YellGuardFactions, "11,12,34,44,45,102,214"); // /yell: city and guard factions whose guards answer; these NPCs are never attacked by responders
+	RULE_INIT(R_Combat, GuardsIgnoreFactionAggro, "1"); // 1 = city guards (see YellGuardFactions) never attack players on sight for faction and show as threatening, not kill-on-sight; they still fight back and factions are unchanged
 
 	/* SPAWN */
 	RULE_INIT(R_Spawn, SpeedMultiplier, "300"); // note: this value was 1280 until 6/1/2009, then was 600 til Sep 2009, when it became 300...?
