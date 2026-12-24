@@ -474,6 +474,9 @@ public:
 	void	AddWaypoint(const char* waypoint_name, int8 waypoint_category, int32 spawn_id);
 	void	BeginWaypoint(const char* waypoint_name, float x, float y, float z);
 	void	InspectPlayer(Player* player_to_inspect);
+	/// 546-561 inspect window: avoidance, mitigation and resist percentages, in the fields that struct actually has
+	/// (avoidancex, int8 mitigation_percentage). Scale set by R_Client InspectPercentTenths.
+	void	SetClassicInspectPercentages(PacketStruct* packet, Player* player_to_inspect);
 	void	SetPendingGuildInvite(Guild* guild, Player* invited_by = 0);
 	PendingGuildInvite* GetPendingGuildInvite() { return &pending_guild_invite; }
 	void	ShowClaimWindow();

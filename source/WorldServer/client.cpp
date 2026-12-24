@@ -11018,6 +11018,31 @@ void Client::BeginWaypoint(const char* waypoint_name, float x, float y, float z)
 
 }
 
+void Client::SetClassicInspectPercentages(PacketStruct* packet, Player* player_to_inspect) {
+	bool tenths = rule_manager.GetGlobalRule(R_Client, InspectPercentTenths)->GetBool();
+	auto percent = [tenths](float percent_value) -> int16 {
+		if (percent_value < 0.0f)
+			percent_value = 0.0f;
+
+		return (int16)(tenths ? percent_value * 10.0f + 0.5f : percent_value + 0.5f);
+	};
+
+	InfoStruct* info = player_to_inspect->GetInfoStruct();
+	packet->setDataByName("avoidancex", percent(info->get_avoidance_display()));
+
+	int16 mitigation_percent = (int16)((info->get_mitigation_pve() + 5) / 10);
+	packet->setDataByName("mitigation_percentage", mitigation_percent > 255 ? 255 : mitigation_percent);
+
+	const std::pair<const char*, int8> resist_fields[] = {
+		{"heat_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_HEAT}, {"cold_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_COLD},
+		{"magic_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_MAGIC}, {"mental_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_MENTAL},
+		{"divine_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_DIVINE}, {"disease_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_DISEASE},
+		{"poison_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_POISON},
+	};
+	for (const auto& field : resist_fields)
+		packet->setDataByName(field.first, percent(player_to_inspect->CalculateSpellMitigation(field.second, 0) * 100.0f));
+}
+
 void Client::InspectPlayer(Player* player_to_inspect) {
 	int source_pvp_alignment = GetPlayer()->GetPVPAlignment();
 	int target_pvp_alignment = player_to_inspect->GetPVPAlignment();
@@ -11095,6 +11120,10 @@ void Client::InspectPlayer(Player* player_to_inspect) {
 			packet->setDataByName("poison_resist", player_to_inspect->GetPoisonResistance());
 			packet->setDataByName("poison_resist_base", player_to_inspect->GetPoisonResistanceBase());
 			packet->setDataByName("poison_resist_percentage", 0);
+
+			if (GetVersion() > 373 && GetVersion() <= 561)
+				SetClassicInspectPercentages(packet, player_to_inspect);
+
 			packet->setArrayLengthByName("num_chars", 0x01FF);
 			string biography = player_to_inspect->GetBiography();
 			for (size_t i = 0; i < biography.length(); i++)
