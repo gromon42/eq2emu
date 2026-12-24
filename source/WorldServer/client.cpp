@@ -6235,7 +6235,7 @@ void Client::SendLootResponsePacket(int32 total_coins, vector<Item*>* items, Spa
 					}
 					packet->setDataByName("display", 1);
 				}
-				packet->setDataByName("loot_type", entity->GetLootMethod()); // normal
+				packet->setDataByName("loot_type", ClassicLootWindowType(entity->GetLootMethod()));
 				packet->setDataByName("lotto_timeout", entity->GetLootTimeRemaining() / 1000); // 60 seconds
 				packet->setDataByName("spawn_id", entity->GetID());
 				outapp = packet->serialize();
@@ -11019,12 +11019,16 @@ void Client::BeginWaypoint(const char* waypoint_name, float x, float y, float z)
 }
 
 void Client::SetClassicInspectPercentages(PacketStruct* packet, Player* player_to_inspect) {
-	bool tenths = rule_manager.GetGlobalRule(R_Client, InspectPercentTenths)->GetBool();
-	auto percent = [tenths](float percent_value) -> int16 {
+	int32 scale = rule_manager.GetGlobalRule(R_Client, InspectPercentScale)->GetInt32();
+	if (scale == 0)
+		scale = 1;
+
+	auto percent = [scale](float percent_value) -> int16 {
 		if (percent_value < 0.0f)
 			percent_value = 0.0f;
 
-		return (int16)(tenths ? percent_value * 10.0f + 0.5f : percent_value + 0.5f);
+		float value = percent_value * scale + 0.5f;
+		return value > 32767.0f ? 32767 : (int16)value;
 	};
 
 	InfoStruct* info = player_to_inspect->GetInfoStruct();
@@ -11041,6 +11045,18 @@ void Client::SetClassicInspectPercentages(PacketStruct* packet, Player* player_t
 	};
 	for (const auto& field : resist_fields)
 		packet->setDataByName(field.first, percent(player_to_inspect->CalculateSpellMitigation(field.second, 0) * 100.0f));
+}
+
+int32 Client::ClassicLootWindowType(int8 loot_method) {
+	switch (loot_method) {
+		case GroupLootMethod::METHOD_FFA:
+			return 1;
+		case GroupLootMethod::METHOD_LOTTO:
+		case GroupLootMethod::METHOD_NEED_BEFORE_GREED:
+			return 2;
+		default:
+			return 0;
+	}
 }
 
 void Client::InspectPlayer(Player* player_to_inspect) {

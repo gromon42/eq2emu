@@ -185,7 +185,7 @@ enum RuleType {
 	EditorOfficialServer,
 	GroupSpellsTimer,
 	QuestQueueTimer,
-	InspectPercentTenths,
+	InspectPercentScale,
 	SavePaperdollImage,
 	SaveHeadshotImage,
 	SendPaperdollImagesToLogin,

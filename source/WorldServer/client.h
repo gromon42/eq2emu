@@ -475,8 +475,11 @@ public:
 	void	BeginWaypoint(const char* waypoint_name, float x, float y, float z);
 	void	InspectPlayer(Player* player_to_inspect);
 	/// 546-561 inspect window: avoidance, mitigation and resist percentages, in the fields that struct actually has
-	/// (avoidancex, int8 mitigation_percentage). Scale set by R_Client InspectPercentTenths.
+	/// (avoidancex, int8 mitigation_percentage). Scale set by R_Client InspectPercentScale.
 	void	SetClassicInspectPercentages(PacketStruct* packet, Player* player_to_inspect);
+	/// 374-561 loot window only knows 0 = selected member, 1 = everyone loots, 2 = lotto (Request/Decline,
+	/// plus the Need button of the interface patch). Need before greed shows as lotto, leader and round robin as 0.
+	static int32	ClassicLootWindowType(int8 loot_method);
 	void	SetPendingGuildInvite(Guild* guild, Player* invited_by = 0);
 	PendingGuildInvite* GetPendingGuildInvite() { return &pending_guild_invite; }
 	void	ShowClaimWindow();
