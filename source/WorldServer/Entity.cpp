@@ -1511,6 +1511,11 @@ float Entity::GetRuleSkillMaxBonus() {
 	return (float)GetLevel()*rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxSkillBonusByLevel)->GetFloat();
 }
 
+bool Entity::DeflectsInsteadOfBlocking() {
+	int8 adventure_class = GetAdventureClass();
+	return adventure_class == BRAWLER || adventure_class == MONK || adventure_class == BRUISER;
+}
+
 void Entity::CalculateBonuses(){
 	if(lua_interface->IsLuaSystemReloading())
 		return;
@@ -1696,9 +1701,7 @@ void Entity::CalculateBonuses(){
 	
 	float block_pct = 0.0f;
 
-	int8 adventure_class = GetAdventureClass();
-	bool deflects = (adventure_class == BRAWLER || adventure_class == MONK || adventure_class == BRUISER);
-	if(!deflects)
+	if(!DeflectsInsteadOfBlocking())
 	{
 		Item* item = equipment_list.GetItem(EQ2_SECONDARY_SLOT);
 		if(item && item->details.item_id > 0 && item->IsShield()){
@@ -1732,6 +1735,7 @@ void Entity::CalculateBonuses(){
 					block_pct *= -1.0f;
 
 				block_pct += baseBlock;
+				block_pct += block_pct * (info->get_block_chance()/100.0f);
 
 				block_pct += block_pct * (info->get_cur_avoidance()/100.0f);
 				if(block_pct > 70.0f)

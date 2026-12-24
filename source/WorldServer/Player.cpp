@@ -438,8 +438,8 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		packet->setDataByName("mitigation_pct_pvp", info_struct->get_mitigation_pvp()); // % calculation Mitigation % vs PvP 559 = 55.9%// confirmed DoV
 		packet->setDataByName("toughness", 0);//toughness// confirmed DoV
 		packet->setDataByName("toughness_resist_dmg_pvp", 0);//toughness_resist_dmg_pvp 73 = 7300% // confirmed DoV 
-		packet->setDataByName("avoidance_pct", (int16)info_struct->get_avoidance_display()*10.0f);//avoidance_pct 192 = 19.2% // confirmed DoV
-		packet->setDataByName("avoidance_base", (int16)info_struct->get_avoidance_base()*10.0f); // confirmed DoV
+		packet->setDataByName("avoidance_pct", (int16)(info_struct->get_avoidance_display() * 10.0f));//avoidance_pct 192 = 19.2% // confirmed DoV
+		packet->setDataByName("avoidance_base", (int16)(info_struct->get_avoidance_base() * 10.0f)); // confirmed DoV
 		packet->setDataByName("avoidance", info_struct->get_cur_avoidance());
 		packet->setDataByName("base_avoidance_pct", info_struct->get_base_avoidance_pct());// confirmed DoV
 		float parry_pct = info_struct->get_parry(); // client works off of int16, but we use floats to track the actual x/100%
@@ -750,6 +750,43 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		packet->setDataByName("mitigation_skill3", info_struct->get_mitigation_skill3());
 
 		packet->setDataByName("mitigation_max", info_struct->get_max_mitigation());
+
+		if (version <= 561) {
+			// pre-DoV sheets show mitigation, resists and avoidance per type; percentages are in tenths
+			int16 mitigation = info_struct->get_cur_mitigation();
+			int16 mitigation_base = info_struct->get_mitigation_base();
+			packet->setDataByName("slashing", mitigation + info_struct->get_mitigation_skill1());
+			packet->setDataByName("piercing", mitigation + info_struct->get_mitigation_skill2());
+			packet->setDataByName("crushing", mitigation + info_struct->get_mitigation_skill3());
+			packet->setDataByName("slashing_base", mitigation_base);
+			packet->setDataByName("piercing_base", mitigation_base);
+			packet->setDataByName("crushing_base", mitigation_base);
+
+			const std::pair<const char*, int8> absorb_fields[] = {
+				{"slashing_absorb", DAMAGE_PACKET_DAMAGE_TYPE_SLASH}, {"piercing_absorb", DAMAGE_PACKET_DAMAGE_TYPE_PIERCE},
+				{"crushing_absorb", DAMAGE_PACKET_DAMAGE_TYPE_CRUSH}, {"heat_absorb", DAMAGE_PACKET_DAMAGE_TYPE_HEAT},
+				{"cold_absorb", DAMAGE_PACKET_DAMAGE_TYPE_COLD}, {"magic_absorb", DAMAGE_PACKET_DAMAGE_TYPE_MAGIC},
+				{"mental_absorb", DAMAGE_PACKET_DAMAGE_TYPE_MENTAL}, {"divine_absorb", DAMAGE_PACKET_DAMAGE_TYPE_DIVINE},
+				{"disease_absorb", DAMAGE_PACKET_DAMAGE_TYPE_DISEASE}, {"poison_absorb", DAMAGE_PACKET_DAMAGE_TYPE_POISON},
+			};
+			for (const auto& field : absorb_fields) {
+				packet->setDataByName(field.first, (int16)(player->CalculateSpellMitigation(field.second, 0) * 1000.0f));
+			}
+			packet->setDataByName("absorb", info_struct->get_mitigation_pve());
+
+			int16 parry = (int16)(info_struct->get_parry() * 10.0f);
+			int16 block = (int16)(info_struct->get_block() * 10.0f);
+			packet->setDataByName("avoidance_parry_chance", parry);
+			packet->setDataByName("avoidance_parry_chance_base", parry);
+			if (player->DeflectsInsteadOfBlocking()) {
+				packet->setDataByName("avoidance_deflection_chance", block);
+				packet->setDataByName("avoidance_deflection_chance_base", block);
+			}
+			else {
+				packet->setDataByName("avoidance_block_chance", block);
+				packet->setDataByName("avoidance_block_chance_base", block);
+			}
+		}
 
 		packet->setDataByName("savagery", 250);
 		packet->setDataByName("max_savagery", 500);

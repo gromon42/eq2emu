@@ -923,16 +923,18 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 
 		skill = nullptr;
 
-		
-		float blockChance = 0.0f;
-		if(victim->GetAdventureClass() == BRAWLER)
+		bool deflects = entity_victim->DeflectsInsteadOfBlocking();
+		if(deflects)
 			skill = entity_victim->GetSkillByName("Deflection", true);
 
-		blockChance = entity_victim->GetInfoStruct()->get_block();
-		
+		// get_block() and get_avoidance_base() are shares of all attacks (what the character sheet shows):
+		// turn them into the chance on the attacks that got past parry, then past block
+		float parryShare = entity_victim->GetInfoStruct()->get_parry();
+		float blockShare = entity_victim->GetInfoStruct()->get_block();
+		float blockChance = parryShare < 99.0f ? blockShare * 100.0f / (100.0f - parryShare) : 0.0f;
+
 		if(blockChance > 0.0f)
 		{
-			blockChance += (blockChance*(entity_victim->GetInfoStruct()->get_block_chance()/100.0f));
 			float chanceValue = (100.0f - blockChance);
 			\
 			if(chanceValue < 30.0f) { // min default per https://eq2.fandom.com/wiki/Update:29
@@ -943,9 +945,9 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 			*/
 			float rnd = rand()%roll_chance;	
 			if(rnd >= chanceValue){ //successful block
-				if((victim->GetAdventureClass() == BRAWLER || victim->GetAdventureClass() == MONK) || (!behind && victim->InFrontSpawn((Spawn*)this, victim->GetX(), victim->GetZ()))) { // if the attacker is not behind the victim, and the victim is facing the attacker (in front of spawn) then we can block				
+				if(deflects || (!behind && victim->InFrontSpawn((Spawn*)this, victim->GetX(), victim->GetZ()))) { // if the attacker is not behind the victim, and the victim is facing the attacker (in front of spawn) then we can block
 					entity_victim->CheckProcs(PROC_TYPE_BLOCK, this);
-					return (victim->GetAdventureClass() == BRAWLER) ? DAMAGE_PACKET_RESULT_DEFLECT : DAMAGE_PACKET_RESULT_BLOCK;
+					return deflects ? DAMAGE_PACKET_RESULT_DEFLECT : DAMAGE_PACKET_RESULT_BLOCK;
 				}
 			}
 		}
@@ -953,7 +955,8 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 		skill = entity_victim->GetSkillByName("Defense", true);
 
 		// calculated in Entity::CalculateBonuses
-		float dodgeChance = entity_victim->GetInfoStruct()->get_avoidance_base();
+		float dodgeShare = entity_victim->GetInfoStruct()->get_avoidance_base();
+		float dodgeChance = (parryShare + blockShare) < 99.0f ? dodgeShare * 100.0f / (100.0f - parryShare - blockShare) : 0.0f;
 		if(dodgeChance > 0.0f)
 		{
 			float chanceValue = (100.0f - dodgeChance);
@@ -1077,7 +1080,6 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 	int8 hit_result = 0;
 	int16 blow_type = 0;
 	sint32 damage = 0;
-	sint32 damage_before_crit = 0;
 	bool crit = false;
 
 	if(low_damage > high_damage)
@@ -1123,7 +1125,6 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 					crit = true;
 			}
 			if(crit){
-				damage_before_crit = damage;
 				//Apply total crit multiplier with crit bonus
 				if(info_struct.get_crit_bonus() > 0)
 					damage *= (1.3 + (info_struct.get_crit_bonus() / 100));
@@ -1146,12 +1147,7 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 				damage = 0;
 			else
 				damage -= damage_to_reduce;
-			
-			// if we reduce damage back below crit level then its no longer a crit, but we don't go below base damage
-			if(type == DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG && damage <= damage_before_crit) {
-				damage = damage_before_crit;
-				type = DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE;
-			}
+
 		}
 	}
 
@@ -1269,12 +1265,9 @@ float Entity::CalculateMitigation(int8 type, int8 damage_type, int16 effective_l
 	switch(type) {
 	
 		case DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE:
+		case DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG:
 		case DAMAGE_PACKET_TYPE_RANGE_DAMAGE:
 			mit_to_use = GetInfoStruct()->get_cur_mitigation();
-		break;
-		case DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG:
-			// since critical mitigation is a percentage we will reverse the mit value so we can add skill from specific types of weapons
-			mit_to_use = (int32)((float)GetInfoStruct()->get_max_mitigation() * (float)(GetInfoStruct()->get_critical_mitigation()/100.0f));
 		break;
 		
 	}
