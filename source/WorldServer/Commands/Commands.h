@@ -454,6 +454,7 @@ public:
 	void Command_LootMethod(Client* client, Seperator* sep);
 	void Command_AutoAttack(Client* client, Seperator* sep);
 	void Command_Assist(Client* client, Seperator* sep);
+	void Command_Travel(Client* client, Seperator* sep);
 	void Command_Target(Client* client, Seperator* sep);
 	void Command_Target_Pet(Client* client, Seperator* sep);
 	
@@ -969,6 +970,7 @@ private:
 #define COMMAND_LOOTMETHOD				811
 #define COMMAND_LOOT_NEED				812
 #define COMMAND_LOOT_GREED				813
+#define COMMAND_TRAVEL					814
 #define COMMAND_ASSIST					535
 #define COMMAND_TARGET					536
 #define COMMAND_TARGET_PET				537
