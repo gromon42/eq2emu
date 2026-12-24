@@ -5488,12 +5488,15 @@ void Spawn::DistributeGroupLoot_RoundRobin(std::vector<int32>* item_list, bool r
 
 		if (looter) {
 			if (looter->IsPlayer()) {
-				Item* item = LootItem(item_id);
-				bool success = false;
-				success = ((Player*)looter)->GetClient()->HandleLootItem(this, item, ((Player*)looter), roundRobinTrashLoot);
+				// A linkdead member keeps a group slot without a client: leave the item on the corpse.
+				if (((Player*)looter)->GetClient()) {
+					Item* item = LootItem(item_id);
+					bool success = false;
+					success = ((Player*)looter)->GetClient()->HandleLootItem(this, item, ((Player*)looter), roundRobinTrashLoot);
 
-				if (!success)
-					AddLootItem(item);
+					if (!success)
+						AddLootItem(item);
+				}
 			}
 			else {
 				Item* item = LootItem(item_id);

@@ -1316,6 +1316,14 @@ bool ZoneServer::CombatProcess(Spawn* spawn) {
 	return ret;
 }
 
+bool ZoneServer::IsConnectedLooter(Spawn* spawn) {
+	if (!spawn || spawn->IsDeletedSpawn() || !spawn->IsPlayer())
+		return false;
+
+	Client* client = ((Player*)spawn)->GetClient();
+	return client && client->GetPlayer() == spawn;
+}
+
 void ZoneServer::LootProcess(Spawn* spawn) {
 	if (spawn->GetLootMethod() == GroupLootMethod::METHOD_ROUND_ROBIN) {
 		spawn->LockLoot();
@@ -1329,7 +1337,7 @@ void ZoneServer::LootProcess(Spawn* spawn) {
 
 				for (itr = spawn->GetLootWindowList()->begin(); itr != spawn->GetLootWindowList()->end(); itr++) {
 					Spawn* entry = GetSpawnByID(itr->first, true);
-					if (entry->IsPlayer()) {
+					if (IsConnectedLooter(entry)) {
 						looter = entry;
 						break;
 					}
@@ -1352,7 +1360,7 @@ void ZoneServer::LootProcess(Spawn* spawn) {
 						continue;
 
 					if (looter) {
-						if (looter->IsPlayer()) {
+						if (IsConnectedLooter(looter)) {
 
 							Item* item = spawn->LootItem(item_id);
 							bool success = false;
@@ -1453,6 +1461,10 @@ void ZoneServer::LootProcess(Spawn* spawn) {
 				int32 curWinValue = 0;
 				for (out_itr = out_entries.begin(); out_itr != out_entries.end(); out_itr++) {
 					Spawn* entry = GetSpawnByID(out_itr->first, true);
+					if (!IsConnectedLooter(entry)) {
+						LogWrite(LOOT__INFO, 0, "Loot", "%s: roll of spawn %u on %s skipped, that player has left.", spawn->GetName(), out_itr->first, tmpItem ? tmpItem->name.c_str() : "Unknown");
+						continue;
+					}
 					if ((out_itr->second > curWinValue) || looter == nullptr) {
 						curWinValue = out_itr->second;
 						looter = entry;
@@ -1466,7 +1478,7 @@ void ZoneServer::LootProcess(Spawn* spawn) {
 				}
 
 				if (looter) {
-					if (looter->IsPlayer()) {
+					if (IsConnectedLooter(looter)) {
 						Item* item = spawn->LootItem(item_id);
 						bool success = false;
 						success = ((Player*)looter)->GetClient()->HandleLootItem(spawn, item, ((Player*)looter));
