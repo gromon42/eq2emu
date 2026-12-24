@@ -34,6 +34,7 @@
 #include "Zone/raycast_mesh.h"
 #include "RaceTypes/RaceTypes.h"
 #include "VisualStates.h"
+#include "Appearances.h"
 
 extern ConfigReader configReader;
 extern RuleManager rule_manager;
@@ -42,6 +43,7 @@ extern ZoneList zone_list;
 extern MasterRaceTypeList race_types_list;
 extern LuaInterface* lua_interface;
 extern VisualStates visual_states;
+extern Appearances master_appearance_list;
 
 Spawn::Spawn(){ 
 	loot_coins = 0;
@@ -2466,6 +2468,20 @@ void Spawn::InitializePosPacketData(Player* player, PacketStruct* packet, bool b
 	packet->setDataByName("pos_roll", appearance.pos.Roll);
 }
 
+// False when the appearance needs a newer client (appearances.min_client_version above the
+// client's version): the client has no model for it, logs "invalid appearance ID" or "failed to
+// load" and shows nothing. Unknown ids (not in the table) are passed through unchanged.
+static bool ClientHasAppearance(int32 appearance_id, int16 version) {
+	if (appearance_id == 0)
+		return true;
+
+	Appearance* appearance = master_appearance_list.FindAppearanceByID(appearance_id);
+	if (!appearance)
+		return true;
+
+	return appearance->GetMinClientVersion() <= version;
+}
+
 void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 	int16 version = packet->GetVersion();
 
@@ -2559,6 +2575,14 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 	else if(version <= 561 && model_type == 7039) { // goblin
 	
 		model_type = 145;
+	}
+
+	// Decorations from later content (holiday props, newer furniture) that the client cannot
+	// draw are hidden like spawnHiddenFromClient; anything clickable keeps its model.
+	bool decorative = IsObject() && GetPrimaryCommandListID() == 0 && GetMerchantID() == 0;
+	if (decorative && !ClientHasAppearance(model_type, version)) {
+		model_type = 0;
+		sogaModelType = 0;
 	}
 	packet->setDataByName("model_type", model_type);
 	if (appearance.soga_model_type == 0)
@@ -2663,13 +2687,20 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 				}
 			}
 			entity->MEquipment.lock();
-			packet->setDataByName("equipment_types", entity->equipment.equip_id[i], i);
-			packet->setColorByName("equipment_colors", entity->equipment.color[i], i);
-			packet->setColorByName("equipment_highlights", entity->equipment.highlight[i], i);
+			if (ClientHasAppearance(entity->equipment.equip_id[i], version)) {
+				packet->setDataByName("equipment_types", entity->equipment.equip_id[i], i);
+				packet->setColorByName("equipment_colors", entity->equipment.color[i], i);
+				packet->setColorByName("equipment_highlights", entity->equipment.highlight[i], i);
+			}
+			else {
+				packet->setDataByName("equipment_types", 0, i);
+				packet->setColorByName("equipment_colors", 0, i);
+				packet->setColorByName("equipment_highlights", 0, i);
+			}
 			entity->MEquipment.unlock();
 			
 		}
-		packet->setDataByName("mount_type", entity->GetMount());
+		packet->setDataByName("mount_type", ClientHasAppearance(entity->GetMount(), version) ? entity->GetMount() : 0);
 
 		// find the visual flags
 		int8 vis_flag = 0;
@@ -2717,12 +2748,12 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 		packet->setDataByName("visual_flag", vis_flag);
 		packet->setColorByName("mount_saddle_color", entity->GetMountSaddleColor());
 		packet->setColorByName("mount_color", entity->GetMountColor());
-		packet->setDataByName("hair_type_id", entity->features.hair_type);
-		packet->setDataByName("chest_type_id", entity->features.chest_type);
-		packet->setDataByName("wing_type_id", entity->features.wing_type);
-		packet->setDataByName("legs_type_id", entity->features.legs_type);
+		packet->setDataByName("hair_type_id", ClientHasAppearance(entity->features.hair_type, version) ? entity->features.hair_type : 0);
+		packet->setDataByName("chest_type_id", ClientHasAppearance(entity->features.chest_type, version) ? entity->features.chest_type : 0);
+		packet->setDataByName("wing_type_id", ClientHasAppearance(entity->features.wing_type, version) ? entity->features.wing_type : 0);
+		packet->setDataByName("legs_type_id", ClientHasAppearance(entity->features.legs_type, version) ? entity->features.legs_type : 0);
 		packet->setDataByName("soga_hair_type_id", entity->features.soga_hair_type);
-		packet->setDataByName("facial_hair_type_id", entity->features.hair_face_type);
+		packet->setDataByName("facial_hair_type_id", ClientHasAppearance(entity->features.hair_face_type, version) ? entity->features.hair_face_type : 0);
 		packet->setDataByName("soga_facial_hair_type_id", entity->features.soga_hair_face_type);
 		for (int i = 0; i < 3; i++) {
 			packet->setDataByName("eye_type", entity->features.eye_type[i], i);
