@@ -681,11 +681,10 @@ int32 LoginDatabase::CheckServerAccount(char* name, char* passwd){
 	query.escaped_name = getEscapeString(name);
 	MYSQL_RES* result = query.RunQuery2(Q_SELECT, "SELECT lower(password), id from login_worldservers where account='%s' and disabled = 0", query.escaped_name);
 
-	LogWrite(LOGIN__INFO, 0, "Login", "WorldServer CheckServerAccount Account=%s\nSHA=%s", (char*)query.escaped_name, passwd);
+	LogWrite(LOGIN__INFO, 0, "Login", "WorldServer CheckServerAccount Account=%s", (char*)query.escaped_name);
 	if(result && mysql_num_rows(result) == 1){
 		row = mysql_fetch_row(result);
 
-		LogWrite(LOGIN__INFO, 0, "Login", "WorldServer CheckServerAccountResult Account=%s\nPassword=%s", (char*)query.escaped_name, (row && row[0]) ? row[0] : "(NULL)");
 
 		if (memcmp(row[0], passwd, strnlen(row[0], 256)) == 0)
 		{
