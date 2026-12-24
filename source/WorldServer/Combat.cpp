@@ -1110,8 +1110,14 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 
 			// Crit Roll
 			else {
+				float melee_crit_chance = 0.0f;
+				if (type == DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE || type == DAMAGE_PACKET_TYPE_RANGE_DAMAGE || damage_type <= DAMAGE_PACKET_DAMAGE_TYPE_PIERCE) {
+					MStats.lock();
+					melee_crit_chance = stats[ITEM_STAT_MELEECRITCHANCE];
+					MStats.unlock();
+				}
 				victim->MStats.lock();
-				float chance = max((float)0, (info_struct.get_crit_chance() - victim->stats[ITEM_STAT_CRITAVOIDANCE]));
+				float chance = max((float)0, (info_struct.get_crit_chance() + melee_crit_chance - victim->stats[ITEM_STAT_CRITAVOIDANCE]));
 				victim->MStats.unlock();
 				if (MakeRandomFloat(0, 100) <= chance)
 					crit = true;
@@ -1132,9 +1138,9 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 			}
 		}
 
-		if(type == DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE || type == DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG || type == DAMAGE_PACKET_TYPE_RANGE_DAMAGE) {			
+		if((type == DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE || type == DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG || type == DAMAGE_PACKET_TYPE_RANGE_DAMAGE) && victim->IsEntity()) {
 			int16 effective_level_attacker = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
-			float mit_percentage = CalculateMitigation(type, damage_type, effective_level_attacker, (IsPlayer() && victim->IsPlayer()));
+			float mit_percentage = ((Entity*)victim)->CalculateMitigation(type, damage_type, effective_level_attacker, (IsPlayer() && victim->IsPlayer()));
 			sint32 damage_to_reduce = (damage * mit_percentage);
 			if(damage_to_reduce > damage)
 				damage = 0;
@@ -1258,16 +1264,7 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 
 float Entity::CalculateMitigation(int8 type, int8 damage_type, int16 effective_level_attacker, bool for_pvp) {
 	int16 effective_level_victim = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
-	if(effective_level_attacker < 1 && effective_level_victim)
-		effective_level_attacker = effective_level_victim;
-	else
-		effective_level_attacker = 1;
 
-	int32 effective_mit_cap = effective_level_victim * rule_manager.GetZoneRule(GetZoneID(), R_Combat, EffectiveMitigationCapLevel)->GetInt32();
-	float max_mit = (float)GetInfoStruct()->get_max_mitigation();
-	if(max_mit == 0.0f)
-		max_mit = effective_level_victim * 100.0f;
-	
 	int32 mit_to_use = 0;
 	switch(type) {
 	
@@ -1303,16 +1300,37 @@ float Entity::CalculateMitigation(int8 type, int8 damage_type, int16 effective_l
 	if(for_pvp) {
 		mit_to_use += effective_level_victim * rule_manager.GetZoneRule(GetZoneID(), R_Combat, MitigationLevelEffectivenessMax)->GetInt32();
 	}
-	
+
+	return CalculateMitigationPercent(mit_to_use, effective_level_attacker, for_pvp);
+}
+
+float Entity::CalculateMitigationPercent(int32 mit_to_use, int16 effective_level_attacker, bool for_pvp) {
+	int16 effective_level_victim = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
+	if(effective_level_victim < 1)
+		effective_level_victim = 1;
+	// no attacker level (character sheet): rate it against an equal-level attacker
+	if(effective_level_attacker < 1)
+		effective_level_attacker = effective_level_victim;
+
+	if(mit_to_use < 0)
+		mit_to_use = 0;
+
+	int32 effective_mit_cap = effective_level_victim * rule_manager.GetZoneRule(GetZoneID(), R_Combat, EffectiveMitigationCapLevel)->GetInt32();
+	float max_mit = (float)GetInfoStruct()->get_max_mitigation();
+	if(max_mit == 0.0f)
+		max_mit = effective_level_victim * 100.0f;
+
 	if(mit_to_use > effective_mit_cap) {
 		mit_to_use = effective_mit_cap;
 	}
 	float level_diff = ((float)effective_level_victim / (float)effective_level_attacker);
-	if(level_diff > rule_manager.GetZoneRule(GetZoneID(), R_Combat, MitigationLevelEffectivenessMax)->GetFloat()) {
-		level_diff = rule_manager.GetZoneRule(GetZoneID(), R_Combat, MitigationLevelEffectivenessMax)->GetFloat();
+	float level_diff_max = rule_manager.GetZoneRule(GetZoneID(), R_Combat, MitigationLevelEffectivenessMax)->GetFloat();
+	float level_diff_min = rule_manager.GetZoneRule(GetZoneID(), R_Combat, MitigationLevelEffectivenessMin)->GetFloat();
+	if(level_diff > level_diff_max) {
+		level_diff = level_diff_max;
 	}
-	else if(level_diff < rule_manager.GetZoneRule(GetZoneID(), R_Combat, MitigationLevelEffectivenessMax)->GetFloat()) {
-		level_diff = rule_manager.GetZoneRule(GetZoneID(), R_Combat, MitigationLevelEffectivenessMin)->GetFloat();
+	else if(level_diff < level_diff_min) {
+		level_diff = level_diff_min;
 	}
 	float mit_percentage = ((float)mit_to_use / max_mit) * level_diff;
 	
@@ -1957,7 +1975,7 @@ sint32 Entity::CalculateHealAmount(Spawn* target, sint32 amt, int8 crit_mod, boo
 	amt = CalculateFormulaByStat(amt, ITEM_STAT_SPELL_AND_HEAL);
 
 	//Potency Mod
-	amt = CalculateFormulaByStat(amt, ITEM_STAT_POTENCY);
+	amt = (sint32)((float)amt * (1.0f + GetInfoStruct()->get_potency() / 100.0f));
 	
 	//Ability Mod
 	amt += (int32)min((int32)GetInfoStruct()->get_ability_modifier(), (int32)(amt / 2));
@@ -2015,10 +2033,9 @@ sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_typ
 		
 		if(target && target->IsEntity() && damage > 0) {
 			int16 effective_level_attacker = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
-			float resistBase = ((Entity*)target)->GetDamageTypeResistPercentage(damage_type);
-			if(resistBase > 1.0f) {
-				float dmgReduction = ((Entity*)target)->CalculateSpellDamageReduction((float)damage, resistBase - 1.0f, effective_level_attacker);
-				float newDamage = static_cast<float>(damage) - dmgReduction;
+			float mit_percentage = ((Entity*)target)->CalculateSpellMitigation(damage_type, effective_level_attacker);
+			if(mit_percentage > 0.0f) {
+				float newDamage = static_cast<float>(damage) * (1.0f - mit_percentage);
 				if(newDamage < 0.0f)
 					newDamage = 0.0f;
 				damage = static_cast<sint32>(std::floor(newDamage));
@@ -2032,7 +2049,7 @@ sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_typ
 	}
 			
 	// Potency mod
-	damage = CalculateFormulaByStat(damage, ITEM_STAT_POTENCY);
+	damage = (sint32)((float)damage * (1.0f + GetInfoStruct()->get_potency() / 100.0f));
 
 	int32 modifier = 2;
 	if(target_type == SPELL_TARGET_GROUP_AE || target_type == SPELL_TARGET_RAID_AE || target_type == SPELL_TARGET_OTHER_GROUP_AE)
@@ -2073,12 +2090,37 @@ int32 Entity::CalculateFormulaBonus(int32 value, float percent_bonus) {
 	return (int32)((float)value * ((percent_bonus / 100.0f) + 1.0f));
 }
 
-float Entity::CalculateSpellDamageReduction(float spellDamage, float resistancePercentage, int16 attackerLevel) {
-	int16 effective_level = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
-	float levelDifference = std::abs(effective_level - attackerLevel);
-	float logFactor = 1.0f / (1.0f + 0.1f * levelDifference); // Adjust the factor for smoother reduction
-
-	// Calculate the actual damage reduction based on resistance percentage, logarithmic factor, and maximum reduction
-	float reducedDamage = spellDamage * (1.0f - resistancePercentage) * logFactor * GetInfoStruct()->get_max_spell_reduction();
-	return reducedDamage;
+float Entity::CalculateSpellMitigation(int8 damage_type, int16 attacker_level) {
+	InfoStruct* info = GetInfoStruct();
+	int32 resist = 0;
+	switch(damage_type) {
+	case DAMAGE_PACKET_DAMAGE_TYPE_SLASH:
+	case DAMAGE_PACKET_DAMAGE_TYPE_PIERCE:
+	case DAMAGE_PACKET_DAMAGE_TYPE_CRUSH:
+		return CalculateMitigation(DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE, damage_type, attacker_level);
+	case DAMAGE_PACKET_DAMAGE_TYPE_HEAT:
+		resist = info->get_heat();
+		break;
+	case DAMAGE_PACKET_DAMAGE_TYPE_COLD:
+		resist = info->get_cold();
+		break;
+	case DAMAGE_PACKET_DAMAGE_TYPE_MAGIC:
+		resist = info->get_magic();
+		break;
+	case DAMAGE_PACKET_DAMAGE_TYPE_MENTAL:
+		resist = info->get_mental();
+		break;
+	case DAMAGE_PACKET_DAMAGE_TYPE_DIVINE:
+		resist = info->get_divine();
+		break;
+	case DAMAGE_PACKET_DAMAGE_TYPE_DISEASE:
+		resist = info->get_disease();
+		break;
+	case DAMAGE_PACKET_DAMAGE_TYPE_POISON:
+		resist = info->get_poison();
+		break;
+	default:
+		return 0.0f;
+	}
+	return CalculateMitigationPercent(resist, attacker_level, false);
 }

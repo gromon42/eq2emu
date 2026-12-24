@@ -1573,6 +1573,9 @@ public:
 	Skill*			GetSkillByWeaponType(int8 type, int8 damage_type, bool update);
 	bool			DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_damage, int32 high_damage, const char* spell_name, int8 crit_mod = 0, bool is_tick = false, bool no_damage_calcs = false, bool ignore_attacker = false, bool take_power = false, LuaSpell* spell = 0, bool skip_check_wards = false, bool is_melee_spawn = false);
 	float			CalculateMitigation(int8 type = DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE, int8 damage_type = 0, int16 attacker_level = 0, bool for_pvp = false);
+	/// Turns a mitigation value (armor or a resist) into the share of damage removed, capped by level and by MaxMitigationAllowed.
+	/// An attacker level below 1 is treated as the victim's own level.
+	float			CalculateMitigationPercent(int32 mit_to_use, int16 effective_level_attacker, bool for_pvp);
 	void			AddHate(Entity* attacker, sint32 hate, bool ignore_pet_behavior = false);
 	bool			CheckInterruptSpell(Entity* attacker);
 	bool			CheckFizzleSpell(LuaSpell* spell);
@@ -2018,7 +2021,8 @@ public:
 	sint32 CalculateFormulaByStat(sint32 value, int16 stat);
 	int32 CalculateFormulaByStat(int32 value, int16 stat);
 	int32 CalculateFormulaBonus(int32 value, float percent_bonus);
-	float CalculateSpellDamageReduction(float spellDamage, float resistancePercentage, int16 attackerLevel);
+	/// Share of a spell or combat art's damage this entity mitigates: armor for slash/pierce/crush, the matching resist otherwise.
+	float CalculateSpellMitigation(int8 damage_type, int16 attacker_level);
 	
 	float GetStat(int32 item_stat) {
 		float item_chance_or_skill = 0.0f;
