@@ -487,6 +487,9 @@ public:
 	int32			CallGuardsForHelp(Player* yeller);
 	/// True when the NPC is a city guard that answers /yell (see the R_Combat YellGuard* rules).
 	bool			IsYellGuard(Spawn* spawn);
+	/// True when R_Combat GuardsIgnoreFactionAggro is on and the spawn is a city guard (IsYellGuard):
+	/// such guards never attack players on sight for faction and con as threatening at worst.
+	bool			GuardToleratesPlayers(Spawn* spawn);
 	/// True when the faction id is listed in R_Combat YellGuardFactions.
 	bool			IsYellGuardFaction(int32 faction_id);
 	void			KillSpawnByDistance(Spawn* spawn, float max_distance, bool include_players = false, bool send_packet = false);

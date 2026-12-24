@@ -983,6 +983,9 @@ bool ZoneServer::CheckNPCAttacks(NPC* npc, Spawn* victim, Client* client){
 		return true;
 
 	if (client) {
+		if (GuardToleratesPlayers(npc))
+			return true;
+
 		int8 arrow = 0;
 		if (client->IsReadyForUpdates() && npc->CanSeeInvis(client->GetPlayer()) && client->GetPlayer()->GetFactions()->ShouldAttack(npc->GetFactionID()) && npc->AttackAllowed((Entity*)victim, false)) {
 			if (!npc->EngagedInCombat()) {
@@ -5935,6 +5938,13 @@ bool ZoneServer::IsYellGuard(Spawn* spawn) {
 	}
 
 	return false;
+}
+
+bool ZoneServer::GuardToleratesPlayers(Spawn* spawn) {
+	if (!rule_manager.GetZoneRule(GetZoneID(), R_Combat, GuardsIgnoreFactionAggro)->GetBool())
+		return false;
+
+	return IsYellGuard(spawn);
 }
 
 int32 ZoneServer::CallGuardsForHelp(Player* yeller) {
