@@ -5891,6 +5891,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 		case COMMAND_LOOTMETHOD: { Command_LootMethod(client, sep); break; }
 		case COMMAND_LOOT_NEED: { client->ChooseGroupLoot(true); break; }
 		case COMMAND_LOOT_GREED: { client->ChooseGroupLoot(false); break; }
+		case COMMAND_TRAVEL: { Command_Travel(client, sep); break; }
 		case COMMAND_ASSIST: { Command_Assist(client, sep); break; }
 		case COMMAND_TARGET: { Command_Target(client, sep); break; }
 		case COMMAND_TARGET_PET: { Command_Target_Pet(client, sep); break; }
@@ -12780,6 +12781,29 @@ void Commands::Command_AutoAttack(Client* client, Seperator* sep) {
 	Example	: /assist [name]
 	* Uses target or character name
 */ 
+/******************************************************
+Function:	Command_Travel
+Purpose:	Hands /travel and its text to the Uber Travel Bell's item script
+			(function travel_command), which searches its destinations or
+			opens a travel map window. The text is passed in the player's
+			temp variable "pigs_travel_query".
+Example:	/travel ruins, /travel #842, /travel map qeynos
+******************************************************/
+void Commands::Command_Travel(Client* client, Seperator* sep) {
+	const int32 TRAVEL_BELL_ITEM_ID = 9990001;
+	Player* player = client->GetPlayer();
+	Item* bell = player->item_list.GetItemFromID(TRAVEL_BELL_ITEM_ID);
+
+	if (!bell || !bell->GetItemScript() || !lua_interface) {
+		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "You need the Uber Travel Bell in your bags to travel. Type /claim to get it.");
+		return;
+	}
+
+	string query = (sep && sep->arg[0][0]) ? string(sep->argplus[0]) : string();
+	player->AddTempVariable("pigs_travel_query", query);
+	lua_interface->RunItemScript(bell->GetItemScript(), "travel_command", bell, player);
+}
+
 void Commands::Command_Assist(Client* client, Seperator* sep) {
 	Entity* player = (Entity*)client->GetPlayer();
 	Spawn* res = nullptr;
