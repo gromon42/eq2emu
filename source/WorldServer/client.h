@@ -365,6 +365,8 @@ public:
 	void	Save();
 	bool	remove_from_list;
 	void	CloseLoot(int32 spawn_id);
+	/// Answers the open lotto or need-before-greed window for all its items: need or greed (lotto: a plain request).
+	void	ChooseGroupLoot(bool need);
 	void	SendLootResponsePacket(int32 total_coins, vector<Item*>* items, Spawn* entity, bool ignore_loot_tier = false);
 	void	LootSpawnRequest(Spawn* entity, bool attemptDisarm = true);
 	bool	LootSpawnByMethod(Spawn* entity);
@@ -744,6 +746,7 @@ public:
 	void SendMerchantWindow(Spawn* spawn, bool sell);
 	DialogManager dialog_manager;
 private:
+	int32	group_loot_window_spawn_id = 0;
 	void	AddRecipeToPlayerPack(Recipe* recipe, PacketStruct* packet, int16* i);
 	void    SavePlayerImages();
 	void	SkillChanged(Skill* skill, int16 previous_value, int16 new_value);

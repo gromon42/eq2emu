@@ -5101,6 +5101,22 @@ bool Spawn::AddNeedGreedItemRequest(int32 item_id, int32 spawn_id, bool need_ite
 	return true;
 }
 
+void Spawn::SetNeedGreedChoice(int32 spawn_id, bool need_item) {
+	LogWrite(LOOT__INFO, 0, "Loot", "%s: SetNeedGreedChoice Spawn ID: %u, Need: %u", GetName(), spawn_id, need_item);
+	for (auto itr = need_greed_items.begin(); itr != need_greed_items.end();) {
+		if (itr->second.first == spawn_id) {
+			itr = need_greed_items.erase(itr);
+		}
+		else {
+			itr++;
+		}
+	}
+
+	// 0xFFFFFFFF stands for every item of the loot
+	need_greed_items.insert(make_pair(0xFFFFFFFF, std::make_pair(spawn_id, need_item)));
+	AddSpawnLootWindowCompleted(spawn_id, false);
+}
+
 bool Spawn::AddLottoItemRequest(int32 item_id, int32 spawn_id) {
 	LogWrite(LOOT__INFO, 0, "Loot", "%s: AddLottoItemRequest Item ID: %u, Spawn ID: %u", GetName(), item_id, spawn_id);
 	if (HasSpawnLottoEntry(item_id, spawn_id)) {

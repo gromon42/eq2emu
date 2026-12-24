@@ -3135,7 +3135,13 @@ void Client::HandleLootItemRequestPacket(EQApplicationPacket* app) {
 						break;
 					}
 					case GroupLootMethod::METHOD_NEED_BEFORE_GREED: {
-						spawn->AddNeedGreedItemRequest(0xFFFFFFFF, GetPlayer()->GetID(), true);
+						if (GetVersion() <= 561) {
+							spawn->SetNeedGreedChoice(GetPlayer()->GetID(), false); // the request button is Greed; Need is its own button
+						}
+						else {
+							spawn->AddNeedGreedItemRequest(0xFFFFFFFF, GetPlayer()->GetID(), true);
+						}
+						break;
 					}
 					default: {
 						if (!unlockedLoot) {
@@ -3150,7 +3156,7 @@ void Client::HandleLootItemRequestPacket(EQApplicationPacket* app) {
 					}
 					}
 					spawn->UnlockLoot();
-					if (spawn->GetLootMethod() == GroupLootMethod::METHOD_LOTTO) {
+					if (spawn->GetLootMethod() == GroupLootMethod::METHOD_LOTTO || spawn->GetLootMethod() == GroupLootMethod::METHOD_NEED_BEFORE_GREED) {
 						CloseLoot(loot_id);
 					}
 				}
@@ -3185,7 +3191,7 @@ void Client::HandleLootItemRequestPacket(EQApplicationPacket* app) {
 								break;
 							}
 							if (GetVersion() <= 561) {
-								button_clicked = 1; // selecting is need
+								button_clicked = 2; // the request button is Greed; Need is its own button
 							}
 							spawn->AddNeedGreedItemRequest(item_id, GetPlayer()->GetID(), (button_clicked == 1));
 							break;
@@ -5998,7 +6004,43 @@ bool Client::ChangeTSLevel(int16 old_level, int16 new_level, int32 xp_earned) {
 	return true;
 }
 
+void Client::ChooseGroupLoot(bool need) {
+	int32 loot_id = group_loot_window_spawn_id;
+	Spawn* spawn = (loot_id && GetCurrentZone()) ? GetCurrentZone()->GetSpawnByID(loot_id) : nullptr;
+	if (!spawn || spawn->Alive() || !spawn->IsNPC() || !((NPC*)spawn)->Brain()->CheckLootAllowed(GetPlayer())) {
+		SimpleMessage(CHANNEL_COLOR_RED, "You have no group loot to roll on.");
+		return;
+	}
+
+	int8 method = spawn->GetLootMethod();
+	if (method != GroupLootMethod::METHOD_LOTTO && method != GroupLootMethod::METHOD_NEED_BEFORE_GREED) {
+		SimpleMessage(CHANNEL_COLOR_RED, "This loot is not shared by a roll.");
+		return;
+	}
+
+	spawn->LockLoot();
+	if (method == GroupLootMethod::METHOD_NEED_BEFORE_GREED) {
+		spawn->SetNeedGreedChoice(GetPlayer()->GetID(), need);
+	}
+	else {
+		spawn->AddLottoItemRequest(0xFFFFFFFF, GetPlayer()->GetID());
+	}
+	spawn->UnlockLoot();
+	spawn->SetSpawnLootWindowCompleted(GetPlayer()->GetID());
+
+	if (method == GroupLootMethod::METHOD_NEED_BEFORE_GREED) {
+		Message(CHANNEL_COLOR_YELLOW, "You roll %s on the loot of %s.", need ? "NEED" : "GREED", spawn->GetName());
+	}
+	else {
+		Message(CHANNEL_COLOR_YELLOW, "You join the lotto on the loot of %s.", spawn->GetName());
+	}
+	CloseLoot(loot_id);
+}
+
 void Client::CloseLoot(int32 spawn_id) {
+	if (spawn_id && spawn_id == group_loot_window_spawn_id) {
+		group_loot_window_spawn_id = 0;
+	}
 	if (GetVersion() > 561) {
 		PacketStruct* packet = configReader.getStruct("WS_CloseWindow", GetVersion());
 		if (packet) {
@@ -6069,6 +6111,9 @@ void Client::SendLootResponsePacket(int32 total_coins, vector<Item*>* items, Spa
 	if (!entity) {
 		CloseLoot(0);
 		return;
+	}
+	if (entity->GetLootMethod() == GroupLootMethod::METHOD_LOTTO || entity->GetLootMethod() == GroupLootMethod::METHOD_NEED_BEFORE_GREED) {
+		group_loot_window_spawn_id = entity->GetID();
 	}
 	if (total_coins > 0) {
 		player->AddCoins(total_coins);
