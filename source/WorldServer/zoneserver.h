@@ -832,6 +832,9 @@ private:
 	/// <summary>Checks to see if it is time to remove a spawn and removes it</summary>
 	/// <param name='force_delete_all'>Forces all spawns scheduled to be removed regardless of time</param>
 	bool CombatProcess(Spawn* spawn);																			// never used outside zone server
+	/// True when the spawn is a player still connected to this zone: a group member who camped,
+	/// went linkdead or zoned during a loot roll must not be handed the item (their client is gone).
+	static bool IsConnectedLooter(Spawn* spawn);
 	void LootProcess(Spawn* spawn);
 	void CloseSpawnLootWindow(Spawn* spawn);
 	void	InitWeather();																						// never used outside zone server
