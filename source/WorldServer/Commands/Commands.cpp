@@ -5889,6 +5889,8 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 		case COMMAND_YELL: { Command_Yell(client, sep); break; }
 		case COMMAND_SETAUTOLOOTMODE: { Command_SetAutoLootMode(client, sep); break; }
 		case COMMAND_LOOTMETHOD: { Command_LootMethod(client, sep); break; }
+		case COMMAND_LOOT_NEED: { client->ChooseGroupLoot(true); break; }
+		case COMMAND_LOOT_GREED: { client->ChooseGroupLoot(false); break; }
 		case COMMAND_ASSIST: { Command_Assist(client, sep); break; }
 		case COMMAND_TARGET: { Command_Target(client, sep); break; }
 		case COMMAND_TARGET_PET: { Command_Target_Pet(client, sep); break; }

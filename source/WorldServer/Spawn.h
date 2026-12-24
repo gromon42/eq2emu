@@ -1407,6 +1407,8 @@ public:
 	int32 GetLooterSpawnID() { return looter_spawn_id; }
 	void SetLooterSpawnID(int32 id) { looter_spawn_id = id; }
 	bool AddNeedGreedItemRequest(int32 item_id, int32 spawn_id, bool need_item);
+	/// Records a player's Need or Greed for every item of this loot, replacing any earlier choice of theirs.
+	void SetNeedGreedChoice(int32 spawn_id, bool need_item);
 	bool AddLottoItemRequest(int32 item_id, int32 spawn_id);
 	void AddSpawnLootWindowCompleted(int32 spawn_id, bool status_);
 	bool SetSpawnLootWindowCompleted(int32 spawn_id);
