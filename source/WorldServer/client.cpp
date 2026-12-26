@@ -11018,33 +11018,12 @@ void Client::BeginWaypoint(const char* waypoint_name, float x, float y, float z)
 
 }
 
-void Client::SetClassicInspectPercentages(PacketStruct* packet, Player* player_to_inspect) {
-	int32 scale = rule_manager.GetGlobalRule(R_Client, InspectPercentScale)->GetInt32();
-	if (scale == 0)
-		scale = 1;
-
-	auto percent = [scale](float percent_value) -> int16 {
-		if (percent_value < 0.0f)
-			percent_value = 0.0f;
-
-		float value = percent_value * scale + 0.5f;
-		return value > 32767.0f ? 32767 : (int16)value;
-	};
-
+void Client::SetClassicInspectCombatStats(PacketStruct* packet, Player* player_to_inspect) {
 	InfoStruct* info = player_to_inspect->GetInfoStruct();
-	packet->setDataByName("avoidancex", percent(info->get_avoidance_display()));
-
-	int16 mitigation_percent = (int16)((info->get_mitigation_pve() + 5) / 10);
-	packet->setDataByName("mitigation_percentage", mitigation_percent > 255 ? 255 : mitigation_percent);
-
-	const std::pair<const char*, int8> resist_fields[] = {
-		{"heat_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_HEAT}, {"cold_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_COLD},
-		{"magic_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_MAGIC}, {"mental_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_MENTAL},
-		{"divine_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_DIVINE}, {"disease_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_DISEASE},
-		{"poison_resist_percentage", DAMAGE_PACKET_DAMAGE_TYPE_POISON},
-	};
-	for (const auto& field : resist_fields)
-		packet->setDataByName(field.first, percent(player_to_inspect->CalculateSpellMitigation(field.second, 0) * 100.0f));
+	packet->setDataByName("attack", info->get_cur_attack());
+	packet->setDataByName("attack_base", info->get_attack_base());
+	packet->setDataByName("mitigation_base", info->get_mitigation_base());
+	packet->setDataByName("avoidance_base", (int16)(info->get_avoidance_base() * 10.0f));
 }
 
 int32 Client::ClassicLootWindowType(int8 loot_method) {
@@ -11137,8 +11116,8 @@ void Client::InspectPlayer(Player* player_to_inspect) {
 			packet->setDataByName("poison_resist_base", player_to_inspect->GetPoisonResistanceBase());
 			packet->setDataByName("poison_resist_percentage", 0);
 
-			if (GetVersion() > 373 && GetVersion() <= 561)
-				SetClassicInspectPercentages(packet, player_to_inspect);
+			if (GetVersion() >= 546 && GetVersion() < 1096)
+				SetClassicInspectCombatStats(packet, player_to_inspect);
 
 			packet->setArrayLengthByName("num_chars", 0x01FF);
 			string biography = player_to_inspect->GetBiography();
