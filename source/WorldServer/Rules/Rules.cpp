@@ -185,7 +185,6 @@ void RuleManager::Init()
 	RULE_INIT(R_Client, ShowWelcomeScreen, "0");
 	RULE_INIT(R_Client, GroupSpellsTimer, "1000");
 	RULE_INIT(R_Client, QuestQueueTimer, "50"); // in milliseconds
-	RULE_INIT(R_Client, InspectPercentScale, "1"); // 546-561 inspect window: units per percent for avoidance and resists (1 = whole percents, 10 = tenths, 100 = hundredths)
 
 	/* FACTION */
 	RULE_INIT(R_Faction, AllowFactionBasedCombat, "1");

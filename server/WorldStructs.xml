@@ -16819,12 +16819,13 @@ to zero and treated like placeholders." />
 <Data ElementName="power" Type="sint32" />
 <Data ElementName="power_max" Type="sint32" />
 <Data ElementName="power_base" Type="sint32" />
-<Data ElementName="unknown1" Type="int16" OversizedValue="127" OversizedByte="127" />
-<Data ElementName="avoidancex" Type="int16" OversizedValue="127" OversizedByte="127" />
+<Data ElementName="attack" Type="sint16" OversizedValue="127" OversizedByte="127" />
+<Data ElementName="attack_base" Type="sint16" OversizedValue="127" OversizedByte="127" />
 <Data ElementName="mitigation" Type="sint16" OversizedValue="127" OversizedByte="127" />
-<Data ElementName="unknown2" Type="int16"/>
-<Data ElementName="mitigation_percentage" Type="int8" />
-<Data ElementName="unknown3" Type="int8" />
+<Data ElementName="mitigation_base" Type="sint16" OversizedValue="127" OversizedByte="127" />
+<Data ElementName="avoidance" Type="int16" OversizedValue="127" OversizedByte="127" />
+<Data ElementName="avoidance_max" Type="int16" OversizedValue="127" OversizedByte="127" />
+<Data ElementName="avoidance_base" Type="int16" OversizedValue="127" OversizedByte="127" />
 <Data ElementName="strength" Type="sint16" OversizedValue="127" OversizedByte="127" />
 <Data ElementName="strength_base" Type="int8" />
 <Data ElementName="stamina" Type="sint16" OversizedValue="127" OversizedByte="127" />

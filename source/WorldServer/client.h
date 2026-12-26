@@ -474,9 +474,9 @@ public:
 	void	AddWaypoint(const char* waypoint_name, int8 waypoint_category, int32 spawn_id);
 	void	BeginWaypoint(const char* waypoint_name, float x, float y, float z);
 	void	InspectPlayer(Player* player_to_inspect);
-	/// 546-561 inspect window: avoidance, mitigation and resist percentages, in the fields that struct actually has
-	/// (avoidancex, int8 mitigation_percentage). Scale set by R_Client InspectPercentScale.
-	void	SetClassicInspectPercentages(PacketStruct* packet, Player* player_to_inspect);
+	/// 546-1095 inspect window: attack, mitigation and avoidance each come with a base value; the window shows a
+	/// line red below its base, green above it, white when the base is 0. Avoidance is in tenths of a percent.
+	void	SetClassicInspectCombatStats(PacketStruct* packet, Player* player_to_inspect);
 	/// 374-561 loot window only knows 0 = selected member, 1 = everyone loots, 2 = lotto (Request/Decline,
 	/// plus the Need button of the interface patch). Need before greed shows as lotto, leader and round robin as 0.
 	static int32	ClassicLootWindowType(int8 loot_method);
