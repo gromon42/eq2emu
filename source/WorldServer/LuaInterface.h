@@ -517,6 +517,10 @@ public:
 
 	std::string		AddSpawnPointers(LuaSpell* spell, bool first_cast, bool precast = false, const char* function = 0, SpellScriptTimer* timer = 0, bool passLuaSpell=false, Spawn* altTarget = 0);
 	LuaSpell*		GetCurrentSpell(lua_State* state, bool needsLock = true);
+	// spell scripts share pooled lua states, so the state's current spell can belong to another cast:
+	// make spell current for one script call, then give the state back what it had
+	LuaSpell*		EnterSpellCall(LuaSpell* spell, bool* had_previous);
+	void			LeaveSpellCall(lua_State* state, LuaSpell* spell, LuaSpell* previous, bool had_previous);
 	void			RemoveCurrentSpell(lua_State* state, LuaSpell* cur_spell, bool needsLock = true, bool removeCurSpell = true, bool removeSpellScript = true);
 	// frees a LuaSpell that GetSpell handed out but that never ran, and gives its Lua state back to the pool
 	void			ReleaseUnusedSpell(LuaSpell*& spell);

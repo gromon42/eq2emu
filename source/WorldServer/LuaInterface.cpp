@@ -801,6 +801,35 @@ LuaSpell* LuaInterface::GetCurrentSpell(lua_State* state, bool needsLock) {
 	return spell;
 }
 
+LuaSpell* LuaInterface::EnterSpellCall(LuaSpell* spell, bool* had_previous) {
+	LuaSpell* previous = nullptr;
+	*had_previous = false;
+
+	MSpells.lock();
+	map<lua_State*, LuaSpell*>::iterator itr = current_spells.find(spell->state);
+	if(itr != current_spells.end()) {
+		previous = itr->second;
+		*had_previous = true;
+	}
+	current_spells[spell->state] = spell;
+	MSpells.unlock();
+
+	return previous;
+}
+
+void LuaInterface::LeaveSpellCall(lua_State* state, LuaSpell* spell, LuaSpell* previous, bool had_previous) {
+	MSpells.lock();
+	map<lua_State*, LuaSpell*>::iterator itr = current_spells.find(state);
+	// the script may have removed or replaced the entry itself; leave that alone
+	if(itr != current_spells.end() && itr->second == spell) {
+		if(had_previous && previous != spell)
+			itr->second = previous;
+		else if(!had_previous)
+			current_spells.erase(itr);
+	}
+	MSpells.unlock();
+}
+
 void LuaInterface::RemoveCurrentSpell(lua_State* state, LuaSpell* cur_spell, bool needsLock, bool removeCurSpell, bool removeSpellScript) {
 	if(needsLock) {
 		MSpells.lock();
@@ -836,7 +865,13 @@ bool LuaInterface::CallSpellProcess(LuaSpell* spell, int8 num_parameters, std::s
 	
 	LogWrite(SPELL__DEBUG, 0, "Spell", "LuaInterface::CallSpellProcess spell %s (%u) function %s, caster %s.", spell->spell ? spell->spell->GetName() : "UnknownUnset", spell->spell ? spell->spell->GetSpellID() : 0, customFunction.c_str(), spell->caster->GetName());
 	
-	if(lua_pcall(spell->state, num_parameters, 0, 0) != 0){
+	bool had_previous = false;
+	lua_State* state = spell->state;
+	LuaSpell* previous = EnterSpellCall(spell, &had_previous);
+	int call_result = lua_pcall(state, num_parameters, 0, 0);
+	LeaveSpellCall(state, spell, previous, had_previous);
+
+	if(call_result != 0){
 		LogError("Error running function '%s' in %s: %s", customFunction.c_str(), spell->spell->GetName(), lua_tostring(spell->state, -1));
 		lua_pop(spell->state, 1);
 		ResetFunctionStack(spell->state);
@@ -1102,7 +1137,11 @@ void LuaInterface::RemoveSpell(LuaSpell* spell, bool call_remove_function, bool 
 				arg_count += spell->spell->GetLUAData()->size();
 			}
 			
-			lua_pcall(spell->state, arg_count, 0, 0);
+			bool had_previous = false;
+			lua_State* state = spell->state;
+			LuaSpell* previous = EnterSpellCall(spell, &had_previous);
+			lua_pcall(state, arg_count, 0, 0);
+			LeaveSpellCall(state, spell, previous, had_previous);
 		}
 		ResetFunctionStack(spell->state);
 	}
