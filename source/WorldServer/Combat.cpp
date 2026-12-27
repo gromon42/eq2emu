@@ -801,6 +801,14 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 		return DAMAGE_PACKET_RESULT_SUCCESSFUL;
 	}
 
+	// hostile spells (players and NPCs alike) land by con colour; tradeskill spells keep the roll below
+	bool is_tradeskill = lua_spell && lua_spell->spell && lua_spell->spell->GetSpellData()->spell_book_type == SPELL_BOOK_TYPE_TRADESKILL;
+	if(is_caster_spell && !is_tradeskill) {
+		float land_chance = GetSpellLandChance((Entity*)victim, damage_type, lua_spell, ToHitBonus);
+		float roll = MakeRandomFloat(0.0f, 100.0f);
+		return roll < land_chance ? DAMAGE_PACKET_RESULT_SUCCESSFUL : DAMAGE_PACKET_RESULT_RESIST;
+	}
+
 	float bonus = ToHitBonus;
 
 	float skillAddedByWeapon = 0.0f;
@@ -829,9 +837,7 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 		
 	if(is_caster_spell && lua_spell) {
 		if(lua_spell->spell->GetSpellData()->resistibility > 0) {
-			// Central resistibility point. Class spells run 0.90 (tier 1) down to 0.76 (tier 10); at 0.76 a
-			// tier 4 spell (0.86) from a level 10 caster lands about 75% of the time on a same level target
-			float pivot = rule_manager.GetZoneRule(GetZoneID(), R_Spells, SpellResistibilityPivot)->GetFloat();
+			float pivot = 0.6f; // Central resistibility point (we seem to have .65 - .75 for our resistability usually)
 			float scale_factor = 1.25f; // steepness control
 
 			// Clamps to avoid extreme values
@@ -996,6 +1002,96 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 	}
 
 	return DAMAGE_PACKET_RESULT_SUCCESSFUL;
+}
+
+float Entity::GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua_spell, float bonus) {
+	static const float default_by_con[7] = { 97.0f, 95.0f, 90.0f, 85.0f, 78.0f, 70.0f, 60.0f };
+
+	sint16 caster_level = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
+	sint16 victim_level = victim->GetInfoStruct()->get_effective_level() != 0 ? victim->GetInfoStruct()->get_effective_level() : victim->GetLevel();
+	if(caster_level < 1)
+		caster_level = 1;
+	if(victim_level < 1)
+		victim_level = 1;
+
+	int8 con = GetArrowColorForLevels(caster_level, victim_level);
+	if(con > ARROW_COLOR_RED)
+		con = ARROW_COLOR_RED;
+
+	// the rule lists seven comma separated numbers; anything else falls back to the defaults
+	float by_con[7];
+	const char* table = rule_manager.GetZoneRule(GetZoneID(), R_Spells, SpellLandChanceByCon)->GetString();
+	int8 parsed = 0;
+	while(table && parsed < 7) {
+		char* end = nullptr;
+		float value = strtof(table, &end);
+		if(end == table)
+			break;
+		by_con[parsed++] = value;
+		table = end;
+		while(*table == ',' || *table == ' ')
+			table++;
+	}
+	float chance = parsed == 7 ? by_con[con] : default_by_con[con];
+
+	// resistibility against the usual value for the spell's tier: class spells run 0.90 at tier 1 down to 0.76 at tier 10
+	float resist_adj = 0.0f;
+	if(lua_spell && lua_spell->spell && lua_spell->spell->GetSpellData()->resistibility > 0) {
+		int8 tier = lua_spell->spell->GetSpellTier();
+		if(tier < 1)
+			tier = 1;
+		float usual = 0.90f - (tier - 1) * (0.14f / 9.0f);
+		resist_adj = std::clamp((usual - lua_spell->spell->GetSpellData()->resistibility) * 20.0f, -3.0f, 3.0f);
+	}
+
+	// mastery skill (Subjugation, Disruption, Ordination, Aggression) against Spell Avoidance, each compared with
+	// 5 x level, the cap a level appropriate character has; a caster without the skill (NPCs) counts as capped
+	float mastery = 5.0f * caster_level;
+	if(lua_spell && lua_spell->spell && lua_spell->spell->GetSpellData()->mastery_skill) {
+		Skill* master_skill = GetSkillByID(lua_spell->spell->GetSpellData()->mastery_skill, true);
+		if(master_skill && (master_skill->name.data == "Subjugation" || master_skill->name.data == "Disruption" ||
+		   master_skill->name.data == "Ordination" || master_skill->name.data == "Aggression")) {
+			float item_bonus = 0.0f;
+			int32 item_stat = master_item_list.GetItemStatIDByName(::ToLower(master_skill->name.data));
+			if(item_stat != 0xFFFFFFFF)
+				item_bonus = std::min(GetStat(item_stat), GetRuleSkillMaxBonus());
+			mastery = master_skill->current_val + item_bonus;
+		}
+	}
+	// Spell Avoidance never trains (players sit at 1/1, NPCs have none): count it at the cap, plus gear
+	float avoidance = 5.0f * victim_level + std::min(victim->GetStat(ITEM_STAT_SPELL_AVOIDANCE), victim->GetRuleSkillMaxBonus());
+	float skill_adj = std::clamp(((mastery - 5.0f * caster_level) - (avoidance - 5.0f * victim_level)) / 10.0f, -5.0f, 5.0f);
+
+	// the target's resist for the damage type: -1 per 2 points per level of the target, at most -10
+	// (most NPCs have none, a player with no gear loses about 1)
+	float type_resist = victim->GetDamageTypeResist(damage_type);
+	float resist_stat_adj = -std::clamp(type_resist / (2.0f * victim_level), 0.0f, 10.0f);
+
+	float land = std::clamp(chance + resist_adj + skill_adj + resist_stat_adj + bonus, 5.0f, 98.0f);
+	LogWrite(COMBAT__DEBUG, 9, "Combat", "SpellLand: %s -> %s, con %u base %.1f, resistibility %.1f, skill %.1f (mastery %.0f, avoidance %.0f), resist %.1f (%.0f), land %.1f",
+		GetName(), victim->GetName(), con, chance, resist_adj, skill_adj, mastery, avoidance, resist_stat_adj, type_resist, land);
+	return land;
+}
+
+float Entity::GetDamageTypeResist(int8 damage_type) {
+	switch(damage_type) {
+	case DAMAGE_PACKET_DAMAGE_TYPE_HEAT:
+		return GetInfoStruct()->get_heat();
+	case DAMAGE_PACKET_DAMAGE_TYPE_COLD:
+		return GetInfoStruct()->get_cold();
+	case DAMAGE_PACKET_DAMAGE_TYPE_MAGIC:
+		return GetInfoStruct()->get_magic();
+	case DAMAGE_PACKET_DAMAGE_TYPE_MENTAL:
+		return GetInfoStruct()->get_mental();
+	case DAMAGE_PACKET_DAMAGE_TYPE_DIVINE:
+		return GetInfoStruct()->get_divine();
+	case DAMAGE_PACKET_DAMAGE_TYPE_DISEASE:
+		return GetInfoStruct()->get_disease();
+	case DAMAGE_PACKET_DAMAGE_TYPE_POISON:
+		return GetInfoStruct()->get_poison();
+	default:
+		return 0.0f;
+	}
 }
 
 float Entity::GetDamageTypeResistPercentage(int8 damage_type) {

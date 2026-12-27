@@ -1390,6 +1390,7 @@ public:
 	bool HasRegionTracked(Region_Node* node, ZBSP_Node* bsp_root, bool in_region);
 	
 	int8 GetArrowColor(int8 spawn_level);
+	static int8 GetArrowColorForLevels(sint16 viewer_level, sint16 target_level);
 	
 	void AddIgnoredWidget(int32 id);
 	
