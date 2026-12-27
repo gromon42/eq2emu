@@ -1736,6 +1736,12 @@ int EQ2Emu_lua_GetZone(lua_State* state) {
 	return 0;
 }
 
+// HostileSpellResistRoll: a target that resisted a hostile spell's effects gets none of them, through the spell's
+// targets or named explicitly
+static bool EffectResistedBy(LuaSpell* luaspell, Spawn* target) {
+	return luaspell && target && luaspell->IsEffectResisted(target->GetID());
+}
+
 int EQ2Emu_lua_AddHate(lua_State* state) {
 	Spawn* entity = lua_interface->GetSpawn(state);
 	Spawn* npc = lua_interface->GetSpawn(state, 2);
@@ -1753,7 +1759,7 @@ int EQ2Emu_lua_AddHate(lua_State* state) {
 			ZoneServer* zone = luaspell->zone;
 			for (int32 id : luaspell->GetTargets()) {
 				Spawn* spawn = zone->GetSpawnByID(id);
-				if (spawn && spawn->IsNPC() && spawn->Alive() && spawn->GetZone()) {
+				if (spawn && spawn->IsNPC() && spawn->Alive() && spawn->GetZone() && !EffectResistedBy(luaspell, spawn)) {
 					entity->CheckEncounterState((Entity*)spawn);
 					((NPC*)spawn)->AddHate((Entity*)entity, amount);
 					if (send_packet)
@@ -2501,7 +2507,7 @@ int EQ2Emu_lua_AddSpellBonus(lua_State* state) {
 			ZoneServer* zone = luaspell->zone;
 			for (int32 id : luaspell->GetTargets()) {
 				Spawn* target = zone->GetSpawnByID(id);
-				if (target) {
+				if (target && !EffectResistedBy(luaspell, target)) {
 					if (target->IsPlayer()) {
 						((Player*)target)->AddSpellBonus(luaspell, type, value, class_req, race_req, faction_req);
 						LogWrite(LUA__DEBUG, 0, "LUA", "Applying Spell Bonus to Player  '%s'.  Is a Group Member.", ((Player*)target)->GetName());
@@ -2561,7 +2567,7 @@ int EQ2Emu_lua_AddSpawnSpellBonus(lua_State* state) {
 		return 0;
 	}
 	
-	if(luaspell->resisted) {
+	if(luaspell->resisted || EffectResistedBy(luaspell, spawn)) {
 		return 0;
 	}
 
@@ -2679,7 +2685,7 @@ int EQ2Emu_lua_AddSkillBonus(lua_State* state) {
 			Spawn* target = 0;
 			for (int32 id : luaspell->GetTargets()) {
 				target = zone->GetSpawnByID(id);
-				if (target && target->Alive()) {
+				if (target && target->Alive() && !EffectResistedBy(luaspell, target)) {
 					if (target->IsPlayer()) {
 						((Player*)target)->AddSkillBonus(spell_id, skill_id, value);
 						Client* client = ((Player*)target)->GetClient();
@@ -2789,6 +2795,8 @@ int EQ2Emu_lua_AddControlEffect(lua_State* state) {
 		Spawn* target = 0;
 		for (int32 id : luaspell->GetTargets()) {
 			target = zone->GetSpawnByID(id);
+			if (EffectResistedBy(luaspell, target))
+				continue;
 			if (target && target->IsEntity()) {
 				if (type == CONTROL_EFFECT_TYPE_MEZ) {
 					((Entity*)target)->AddMezSpell(luaspell);
@@ -2859,7 +2867,7 @@ int EQ2Emu_lua_AddControlEffect(lua_State* state) {
 				lua_interface->LogError("%s: Error applying control effect on non entity '%s'.", lua_interface->GetScriptName(state), (target != nullptr) ? target->GetName() : "NO_TARGET");
 		}
 	}
-	else if (only_add_spawn && spawn && spawn->IsEntity()) {
+	else if (only_add_spawn && spawn && spawn->IsEntity() && !EffectResistedBy(luaspell, spawn)) {
 		if (type == CONTROL_EFFECT_TYPE_MEZ) {
 			((Entity*)spawn)->AddMezSpell(luaspell);
 			luaspell->effect_flags.add(EFFECT_IDX_MEZ);
@@ -5312,7 +5320,7 @@ int EQ2Emu_lua_Charm(lua_State* state) {
 		return 0;
 	}
 	
-	if(luaspell->resisted) {
+	if(luaspell->resisted || EffectResistedBy(luaspell, pet)) {
 		return 0;
 	}
 	if (owner && pet && owner->IsEntity() && pet->IsNPC()) {
@@ -8740,13 +8748,13 @@ int EQ2Emu_lua_AddProc(lua_State* state) {
 		Spawn* target;
 		for (int32 id : spell->GetTargets()) {
 			target = spell->zone->GetSpawnByID(id);
-			if (!target || !target->IsEntity())
+			if (!target || !target->IsEntity() || EffectResistedBy(spell, target))
 				continue;
 
 			((Entity*)target)->AddProc(type, chance, item, spell);
 		}
 	}
-	else
+	else if (!EffectResistedBy(spell, spawn))
 		((Entity*)spawn)->AddProc(type, chance, item, spell);
 
 	return 0;
@@ -8794,13 +8802,13 @@ int EQ2Emu_lua_AddProcExt(lua_State* state) {
 		Spawn* target;
 		for (int32 id : spell->GetTargets()) {
 			target = spell->zone->GetSpawnByID(id);
-			if (!target || !target->IsEntity())
+			if (!target || !target->IsEntity() || EffectResistedBy(spell, target))
 				continue;
 
 			((Entity*)target)->AddProc(type, chance, item, spell, damage_type, hp_ratio, below_health, target_health, extended_version);
 		}
 	}
-	else
+	else if (!EffectResistedBy(spell, spawn))
 		((Entity*)spawn)->AddProc(type, chance, item, spell);
 
 	return 0;
@@ -9484,7 +9492,7 @@ int EQ2Emu_lua_SetSpeedMultiplier(lua_State* state) {
 		ZoneServer* zone = spell->zone;
 		for (int32 id : spell->GetTargets()) {
 			Spawn* spawn = zone->GetSpawnByID(id);
-			if (spawn && spawn->IsEntity()) {
+			if (spawn && spawn->IsEntity() && !EffectResistedBy(spell, spawn)) {
 				((Entity*)spawn)->SetSpeedMultiplier(val);
 				if (spawn->IsPlayer())
 					((Player*)spawn)->SetCharSheetChanged(true);
@@ -9492,7 +9500,7 @@ int EQ2Emu_lua_SetSpeedMultiplier(lua_State* state) {
 		}
 	}
 	else {
-		if (target && target->IsEntity()) {
+		if (target && target->IsEntity() && !EffectResistedBy(spell, target)) {
 			((Entity*)target)->SetSpeedMultiplier(val);
 			if (target->IsPlayer())
 				((Player*)target)->SetCharSheetChanged(true);
@@ -9622,7 +9630,7 @@ int EQ2Emu_lua_AddThreatTransfer(lua_State* state) {
 		return 0;
 	}
 	
-	if(spell->resisted) {
+	if(spell->resisted || EffectResistedBy(spell, target)) {
 		return 0;
 	}
 
@@ -10096,6 +10104,8 @@ int EQ2Emu_lua_AddImmunitySpell(lua_State* state) {
 	}
 
 	if (spawn) {
+		if (EffectResistedBy(spell, spawn))
+			return 0;
 		if (!spawn->IsEntity()) {
 			lua_interface->LogError("%s: LUA AddImmunitySpell command error: The spawn provided is not an entity", lua_interface->GetScriptName(state));
 			return 0;
@@ -10106,7 +10116,7 @@ int EQ2Emu_lua_AddImmunitySpell(lua_State* state) {
 	else if(spell->zone) {
 		for (int32 id : spell->GetTargets()) {
 			spawn = spell->zone->GetSpawnByID(id);
-			if (!spawn || !spawn->IsEntity())
+			if (!spawn || !spawn->IsEntity() || EffectResistedBy(spell, spawn))
 				continue;
 			Entity* entity = ((Entity*)spawn);
 			entity->AddImmunity(spell, type);
@@ -10170,6 +10180,8 @@ int EQ2Emu_lua_SetSpellSnareValue(lua_State* state) {
 	val /= 100.0;
 
 	if (spawn) {
+		if (EffectResistedBy(spell, spawn))
+			return 0;
 		if (!spawn->IsEntity()) {
 			lua_interface->LogError("%s: LUA SetSpellSnareValue command error: spawn must be an entity.", lua_interface->GetScriptName(state));
 			return 0;
@@ -10180,7 +10192,7 @@ int EQ2Emu_lua_SetSpellSnareValue(lua_State* state) {
 	else if(spell && spell->zone) {
 		for (int32 id : spell->GetTargets()) {
 			spawn = spell->zone->GetSpawnByID(id);
-			if (!spawn || !spawn->IsEntity())
+			if (!spawn || !spawn->IsEntity() || EffectResistedBy(spell, spawn))
 				continue;
 
 			((Entity*)spawn)->SetSnareValue(spell, val);
@@ -14962,14 +14974,15 @@ int EQ2Emu_lua_AdjustHatePosition(lua_State* state) {
 	bool increase = lua_interface->GetBooleanValue(state, 3);
 	
 	LuaSpell* luaspell = lua_interface->GetCurrentSpell(state);
-	if(luaspell && luaspell->resisted) {
+	if(luaspell && (luaspell->resisted || EffectResistedBy(luaspell, npc))) {
+		lua_interface->ResetFunctionStack(state);
 		return 0;
 	}
 	
 	if (luaspell) {
 		for (int32 id : luaspell->GetTargets()) {
 			Spawn* spawn = luaspell->zone->GetSpawnByID(id);
-			if (spawn && npc->IsNPC() && spawn->Alive()) {
+			if (spawn && npc && npc->IsNPC() && spawn->Alive() && !EffectResistedBy(luaspell, spawn)) {
 				((NPC*)npc)->Brain()->AdjustHatePosition(entity->GetID(), increase);
 			}
 		}

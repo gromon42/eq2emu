@@ -1813,11 +1813,9 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 	
 	bool allTargets = (spell->spell->GetSpellData()->spell_type == SPELL_TYPE_ALLGROUPTARGETS);
 	
-	// effects rolled before cast() (HostileSpellResistRoll): a nuke or DoT every target resisted still runs cast(),
-	// its damage rolls on its own; a control or debuff spell every target resisted does not
-	int8 spell_type = spell->spell->GetSpellData()->spell_type;
-	bool damage_type_spell = (spell_type == SPELL_TYPE_DD || spell_type == SPELL_TYPE_DOT);
-	if (!spell->resisted || (spell->effect_rolled && damage_type_spell))
+	// effects rolled before cast() (HostileSpellResistRoll): a spell that deals damage still runs cast() when every
+	// target resisted its effects, its damage rolls on its own; a control or debuff spell without damage does not
+	if (!spell->resisted || (spell->effect_rolled && SpellDealsDamage(spell)))
 		processedSpell = ProcessSpell(spell, true, 0, 0, allTargets);
 
 	// resisted by every target: power and the normal recast are spent and the heroic opportunity is credited,
@@ -2087,8 +2085,8 @@ void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
 	Entity* caster = spell->caster;
 	// SpellAttack sets the damage type later; before cast() only the weapon (combat arts) is known
 	int8 damage_type = is_combat_art ? caster->GetPrimaryWeaponType() : DAMAGE_PACKET_DAMAGE_TYPE_MAGIC;
-	// a nuke or DoT shows its own damage roll; this roll only decides its other effects
-	bool damage_type_spell = (data->spell_type == SPELL_TYPE_DD || data->spell_type == SPELL_TYPE_DOT);
+	// a spell that deals damage shows its own damage roll; this roll only decides its other effects
+	bool damage_type_spell = SpellDealsDamage(spell);
 	bool was_damage_spell = spell->is_damage_spell;
 	std::vector<int32> targets = spell->GetTargets();
 	int32 rolled = 0;
@@ -2112,6 +2110,7 @@ void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
 		// out of the target list, so no effect reaches it; the damage functions still roll for it
 		spell->RemoveTarget(id);
 		spell->effect_resisted_targets.push_back(id);
+		spell->AddEffectResisted(id);
 	}
 
 	if(rolled > 0) {
@@ -2123,6 +2122,14 @@ void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
 
 	// DetermineHit flags every spell it rolls as a damage spell, which hides the cast visual of a root that landed
 	spell->is_damage_spell = was_damage_spell || spell->resisted;
+}
+
+bool SpellProcess::SpellDealsDamage(LuaSpell* spell) {
+	int8 spell_type = spell->spell->GetSpellData()->spell_type;
+	if(spell_type == SPELL_TYPE_DD || spell_type == SPELL_TYPE_DOT)
+		return true;
+
+	return lua_interface && lua_interface->SpellScriptDealsDamage(spell->file_name);
 }
 
 bool SpellProcess::SettleHostileSpellRoll(LuaSpell* spell) {
