@@ -1273,6 +1273,8 @@ public:
 	bool CheckLoS(glm::vec3 myloc, glm::vec3 oloc);
 
 	void CalculateNewFearpoint();
+	// fear in a zone without a navmesh: a point 10 to 15 m away from the spawn's target, clear of walls on the zone map
+	void CalculateFearpointWithoutNavmesh();
 
 	enum SpawnProximityType {
 		SPAWNPROXIMITY_DATABASE_ID = 0,
