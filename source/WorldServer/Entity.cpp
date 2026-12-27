@@ -1330,7 +1330,7 @@ MaintainedEffects* Entity::GetMaintainedSpell(int32 spell_id, bool on_char_load)
 	InfoStruct* info = GetInfoStruct();
 	MMaintainedSpells.readlock(__FUNCTION__, __LINE__);
 	for (int i = 0; i<NUM_MAINTAINED_EFFECTS; i++){
-		if (info->maintained_effects[i].spell_id == spell_id || (on_char_load && info->maintained_effects[i].inherited_spell_id == id)){
+		if (info->maintained_effects[i].spell_id == spell_id || (on_char_load && info->maintained_effects[i].inherited_spell_id == spell_id)){
 			ret = &info->maintained_effects[i];
 			break;
 		}
@@ -1359,7 +1359,7 @@ SpellEffects* Entity::GetSpellEffect(int32 id, Entity* caster, bool on_char_load
 	InfoStruct* info = GetInfoStruct();
 	MSpellEffects.readlock(__FUNCTION__, __LINE__);
 	for(int i = 0; i < 45; i++) {
-		if(info->spell_effects[i].spell_id == id || (on_char_load && info->maintained_effects[i].inherited_spell_id == id)) {
+		if(info->spell_effects[i].spell_id == id || (on_char_load && info->spell_effects[i].inherited_spell_id == id)) {
 			if (!caster || info->spell_effects[i].caster == caster){
 				ret = &info->spell_effects[i];
 				break;
