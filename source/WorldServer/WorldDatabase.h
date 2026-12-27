@@ -388,15 +388,9 @@ public:
 	
 	bool	DeleteCharacter(int32 account_id, int32 character_id);
 
-	int32	GetMaxHotBarID();
 
 	int8	CheckNameFilter(const char* name, int8 min_length = 4, int8 max_length = 15);
-	static int32 NextUniqueHotbarID(){ 
-		next_id++;
-		return next_id; 
-	}
 	void	LoadFogInit(string zone, PacketStruct* packet);
-	static int32		next_id;
 
 	void ToggleCharacterOnline();
 	void ToggleCharacterOnline(Client* client, int8 toggle);

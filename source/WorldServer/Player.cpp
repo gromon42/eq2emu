@@ -2049,8 +2049,7 @@ void Player::AddQuickbarItem(int32 bar, int32 slot, int32 type, int16 icon, int1
 	ability->tier = tier;
 	ability->icon_type = icon_type;
 	ability->id = id;
-	if(unique_id == 0)
-		unique_id = database.NextUniqueHotbarID();
+	// the row id from the database, 0 until the slot is saved and loaded again; saves go by (hotbar, slot)
 	ability->unique_id = unique_id;
 	if(type == QUICKBAR_TEXT_CMD && text){
 		ability->text.data = string(text);
