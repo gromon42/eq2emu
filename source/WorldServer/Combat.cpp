@@ -487,7 +487,9 @@ bool Entity::SpellAttack(Spawn* victim, float distance, LuaSpell* luaspell, int8
 	
 	int8 hit_result = 0;
 	bool is_tick = false; // if spell is already active, this is a tick
-	if (GetZone()->GetSpellProcess()->GetActiveSpells()->count(luaspell)){
+	// A spell with a duration is made active before its cast() runs, so being active is not enough:
+	// num_calls stays 0 until cast() has returned, and the first hit has to roll and may crit
+	if (GetZone()->GetSpellProcess()->GetActiveSpells()->count(luaspell) && luaspell->num_calls > 0){
 		hit_result = DAMAGE_PACKET_RESULT_SUCCESSFUL;
 		is_tick = true;
 	}
