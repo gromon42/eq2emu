@@ -139,6 +139,7 @@ enum RuleType {
 	YellGuardMaxResponders,
 	YellGuardFactions,
 	GuardsIgnoreFactionAggro,
+	LevelDifferenceHitModifier,
 
 	/* SPAWN */
 	SpeedMultiplier,
@@ -251,6 +252,8 @@ enum RuleType {
 	MinistrationPowerReductionSkill,
 	MasterSkillReduceSpellResist,
 	UseClassicSpellLevel,
+	HostileSpellResistRoll,
+	SpellResistibilityPivot,
 
 	/* ZONE TIMERS */
 	RegenTimer,

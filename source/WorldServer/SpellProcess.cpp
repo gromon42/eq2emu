@@ -1795,12 +1795,17 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 		}
 	}
 
+	RollHostileSpellHits(spell);
+
 	bool processedSpell = false;
 	
 	bool allTargets = (spell->spell->GetSpellData()->spell_type == SPELL_TYPE_ALLGROUPTARGETS);
 	
-	if (!processedSpell)
+	// a spell every target avoided never runs its cast(): no effect, no success message, short recast
+	if (!processedSpell && !spell->resisted)
 		processedSpell = ProcessSpell(spell, true, 0, 0, allTargets);
+
+	spell->hit_rolled = false;
 
 	if(spell->resisted && spell->spell->GetSpellData()->duration1) {
 		DeleteActiveSpell(spell, true);
@@ -2036,6 +2041,61 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 		SendFinishedCast(spell, client);
 
 	return true;
+}
+
+void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
+	if(!spell || !spell->spell || !spell->caster)
+		return;
+
+	ZoneServer* zone = spell->zone ? spell->zone : spell->caster->GetZone();
+	if(!zone)
+		return;
+
+	SpellData* data = spell->spell->GetSpellData();
+	if(data->friendly_spell || data->spell_book_type == SPELL_BOOK_TYPE_TRADESKILL)
+		return;
+
+	int32 mode = rule_manager.GetZoneRule(zone->GetZoneID(), R_Spells, HostileSpellResistRoll)->GetInt32();
+	bool is_combat_art = (data->type == SPELL_BOOK_TYPE_COMBAT_ART);
+	if(mode <= 0 || (mode == 1 && is_combat_art))
+		return;
+
+	Entity* caster = spell->caster;
+	// SpellAttack sets the damage type later; before cast() only the weapon (combat arts) is known
+	int8 damage_type = is_combat_art ? caster->GetPrimaryWeaponType() : DAMAGE_PACKET_DAMAGE_TYPE_MAGIC;
+	bool was_damage_spell = spell->is_damage_spell;
+	std::vector<int32> targets = spell->GetTargets();
+	int32 rolled = 0;
+
+	for (int32 id : targets) {
+		Spawn* target = zone->GetSpawnByID(id);
+		if(!target || !target->IsEntity() || target == caster || !caster->AttackAllowed((Entity*)target))
+			continue;
+
+		rolled++;
+		int8 hit_result = caster->DetermineHit(target, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, damage_type, 0, !is_combat_art, spell);
+		if(hit_result == DAMAGE_PACKET_RESULT_SUCCESSFUL)
+			continue;
+
+		caster->CheckEncounterState((Entity*)target);
+		if(target->IsNPC())
+			((NPC*)target)->AddHate(caster, 5);
+		zone->SendDamagePacket(caster, target, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, hit_result, damage_type, 0, spell->spell->GetName());
+
+		if(targets.size() > 1)
+			spell->RemoveTarget(id);
+		else
+			spell->resisted = true;
+	}
+
+	if(rolled > 0) {
+		spell->hit_rolled = true;
+		if(spell->GetTargetCount() == 0)
+			spell->resisted = true;
+	}
+
+	// DetermineHit flags every spell it rolls as a damage spell, which hides the cast visual of a root that landed
+	spell->is_damage_spell = was_damage_spell || spell->resisted;
 }
 
 bool SpellProcess::CastProcessedEntityCommand(EntityCommand* entity_command, Client* client, Spawn* target, bool in_heroic_opp) {

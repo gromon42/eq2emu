@@ -108,6 +108,7 @@ struct LuaSpell{
 	int8            slot_pos;
 	int32           damage_remaining;
 	bool			resisted;
+	bool			hit_rolled; // hostile spell already rolled hit/resist for its targets before cast() ran
 	bool			has_damaged;
 	bool			is_damage_spell;
 	bool			interrupted;

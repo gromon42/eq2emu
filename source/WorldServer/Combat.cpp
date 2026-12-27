@@ -487,10 +487,14 @@ bool Entity::SpellAttack(Spawn* victim, float distance, LuaSpell* luaspell, int8
 	
 	int8 hit_result = 0;
 	bool is_tick = false; // if spell is already active, this is a tick
-	if (GetZone()->GetSpellProcess()->GetActiveSpells()->count(luaspell)){
+	// A spell with a duration is made active before its cast() runs, so being active is not enough:
+	// num_calls stays 0 until cast() has returned, and the first hit has to roll and may crit
+	if (GetZone()->GetSpellProcess()->GetActiveSpells()->count(luaspell) && luaspell->num_calls > 0){
 		hit_result = DAMAGE_PACKET_RESULT_SUCCESSFUL;
 		is_tick = true;
 	}
+	else if (luaspell->hit_rolled) // rolled once per target before cast() (SpellProcess::RollHostileSpellHits); targets that avoided it were dropped
+		hit_result = DAMAGE_PACKET_RESULT_SUCCESSFUL;
 	else if(spell->GetSpellData()->type == SPELL_BOOK_TYPE_COMBAT_ART)
 		hit_result = DetermineHit(victim, packet_type, damage_type, 0, false, luaspell);
 	else
@@ -825,7 +829,9 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 		
 	if(is_caster_spell && lua_spell) {
 		if(lua_spell->spell->GetSpellData()->resistibility > 0) {
-			float pivot = 0.6f; // Central resistibility point (we seem to have .65 - .75 for our resistability usually)
+			// Central resistibility point. Class spells run 0.90 (tier 1) down to 0.76 (tier 10); at 0.76 a
+			// tier 4 spell (0.86) from a level 10 caster lands about 75% of the time on a same level target
+			float pivot = rule_manager.GetZoneRule(GetZoneID(), R_Spells, SpellResistibilityPivot)->GetFloat();
 			float scale_factor = 1.25f; // steepness control
 
 			// Clamps to avoid extreme values
@@ -872,6 +878,15 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 
 	Entity* entity_victim = (Entity*)victim;
 	float chance = 80 + bonus; //80% base chance that the victim will get hit (plus bonus)
+
+	// harder to hit, land a spell on or avoid a higher level target, easier against a lower one (both ways, players and NPCs)
+	if(!lua_spell || lua_spell->spell->GetSpellData()->spell_book_type != SPELL_BOOK_TYPE_TRADESKILL) {
+		float per_level = rule_manager.GetZoneRule(GetZoneID(), R_Combat, LevelDifferenceHitModifier)->GetFloat();
+		sint16 attacker_level = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
+		sint16 victim_level = entity_victim->GetInfoStruct()->get_effective_level() != 0 ? entity_victim->GetInfoStruct()->get_effective_level() : entity_victim->GetLevel();
+		chance -= per_level * (victim_level - attacker_level);
+		LogWrite(COMBAT__DEBUG, 9, "Combat", "LevelDifference: attacker %i, victim %i, chance %f", attacker_level, victim_level, chance);
+	}
 	sint16 roll_chance = 100;
 	if(is_caster_spell) {
 		chance += CalculateLevelStatBonus(GetWis());

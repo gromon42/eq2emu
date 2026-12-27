@@ -235,6 +235,10 @@ public:
 	/// <returns>True if the spell was casted</returns>
 	bool CastProcessedSpell(LuaSpell* spell, bool passive = false, bool in_heroic_opp = false);
 
+	/// <summary>Rolls hit/resist once per hostile target before cast() runs. Targets that avoid the spell are dropped; if none is left the spell is marked resisted</summary>
+	/// <param name='spell'>LuaSpell about to run its cast() function</param>
+	void RollHostileSpellHits(LuaSpell* spell);
+
 	/// <summary>Cast the EntityCommand, calls ProcessEntityCommand for the given EntityCommand, as well as sends the messages for the command and calls the casted on function in the targets spawn script</summary>
 	/// <param name='entity_command'>EntityCommand to cast</param>
 	/// <param name='client'>Client casting the entity command</param>
