@@ -4997,18 +4997,6 @@ void WorldDatabase::GetPetNames(ZoneServer* zone)
 }
 
 
-int32 WorldDatabase::GetMaxHotBarID(){
-	Query query;
-	MYSQL_RES* result = query.RunQuery2(Q_SELECT, "SELECT max(id) FROM character_skillbar");
-	int32 ret = 0;
-	if(result && mysql_num_rows(result) > 0) {
-		MYSQL_ROW row;
-		row = mysql_fetch_row(result);
-		if(row && row[0])
-			ret = strtoul(row[0], NULL, 0);
-	}
-	return ret;
-}
 
 void WorldDatabase::SaveQuickBar(int32 char_id, vector<QuickBarItem*>* quickbar_items){
 	vector<QuickBarItem*>::iterator itr;
@@ -5018,15 +5006,12 @@ void WorldDatabase::SaveQuickBar(int32 char_id, vector<QuickBarItem*>* quickbar_
 		if(!qbi)
 			continue;
 		if(qbi->deleted == false){
+			// keyed on the table's unique (hotbar, char_id, slot); the id stays with AUTO_INCREMENT, so a save never
+			// touches another character's row
 			Query query;
-			if(qbi->text.size > 0){
-				query.AddQueryAsync(char_id, this, Q_REPLACE, "replace into character_skillbar (id, hotbar, slot, char_id, spell_id, type, text_val, tier) values(%u, %u, %u, %u, %u, %i, '%s', %i)", 
-					qbi->unique_id, qbi->hotbar, qbi->slot, char_id, qbi->id, qbi->type, getSafeEscapeString(qbi->text.data.c_str()).c_str(), qbi->tier);
-			}
-			else{
-				query.AddQueryAsync(char_id, this, Q_REPLACE, "replace into character_skillbar (id, hotbar, slot, char_id, spell_id, type, text_val, tier) values(%u, %u, %u, %u, %u, %i, 'Unused', %i)",
-					qbi->unique_id, qbi->hotbar, qbi->slot, char_id, qbi->id, qbi->type, qbi->tier);
-			}
+			string text_val = qbi->text.size > 0 ? getSafeEscapeString(qbi->text.data.c_str()) : string("Unused");
+			query.AddQueryAsync(char_id, this, Q_INSERT, "insert into character_skillbar (hotbar, slot, char_id, spell_id, type, text_val, tier) values(%u, %u, %u, %u, %i, '%s', %i) on duplicate key update spell_id = values(spell_id), type = values(type), text_val = values(text_val), tier = values(tier)",
+				qbi->hotbar, qbi->slot, char_id, qbi->id, qbi->type, text_val.c_str(), qbi->tier);
 		}
 		else{
 			Query query;

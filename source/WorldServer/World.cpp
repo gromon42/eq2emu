@@ -80,7 +80,6 @@ ClientList	client_list;
 ZoneList	zone_list;
 ZoneAuth	zone_auth;
 int32 Spawn::next_id = 1;
-int32 WorldDatabase::next_id = 0;
 Commands commands;
 Variables variables;
 VisualStates visual_states;
@@ -168,8 +167,6 @@ World::~World(){
 }
 
 void World::init(std::string web_ipaddr, int16 web_port, std::string cert_file, std::string key_file, std::string key_password, std::string hardcode_user, std::string hardcode_password){
-	WorldDatabase::next_id = database.GetMaxHotBarID();
-
 	LogWrite(COMMAND__DEBUG, 1, "Command", "-Loading Commands...");
 	database.LoadCommandList();
 	LogWrite(COMMAND__DEBUG, 1, "Command", "-Load Commands complete!");
