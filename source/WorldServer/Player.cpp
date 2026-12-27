@@ -6510,6 +6510,11 @@ void Player::AddPassiveSpell(int32 id, int8 tier)
 	if (client == NULL || client->IsZoning() || IsResurrecting())
 		return;
 
+	// While the spell book loads at login the player is not in the zone's spawn list yet, so the spell would
+	// find no target and do nothing: Client::SendCharInfo applies the passives once the player is in the zone
+	if (!GetZone() || GetZone()->GetSpawnByID(GetID()) != this)
+		return;
+
 	Spell* spell = 0;
 	spell = master_spell_list.GetSpell(id, tier);
 	if (spell) {
@@ -6527,11 +6532,21 @@ void Player::ApplyPassiveSpells()
 	SpellBookEntry* spell2 = 0;
 	vector<int32>::iterator itr;
 	SpellProcess* spellProcess = 0;
+	if (!GetZone())
+		return;
 	spellProcess = GetZone()->GetSpellProcess();
 
-	for (itr = passive_spells.begin(); itr != passive_spells.end(); itr++)
+	vector<int32> passives = passive_spells;
+	for (itr = passives.begin(); itr != passives.end(); itr++)
 	{
+		// a passive already on the player (cast in zone, listed twice) is not cast again: its bonuses would stack
+		if (GetSpellEffect((*itr), this))
+			continue;
+
 		spell2 = GetSpellBookSpell((*itr));
+		if (!spell2)
+			continue;
+
 		spell = master_spell_list.GetSpell(spell2->spell_id, spell2->tier);
 		if (spell) {
 			spellProcess->CastPassives(spell, this);
