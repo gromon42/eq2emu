@@ -374,6 +374,8 @@ public:
 	bool IsControlSpell();
 	bool IsOffenseSpell();
 	bool IsCopiedSpell();
+	// a hidden not-maintained spell (passive or trait): cast again from the spell book at every zone-in
+	bool IsReappliedPassive();
 	void ModifyCastTime(Entity* caster);
 	int32 CalculateRecastTimer(Entity* caster, float override_timer = 0.0f);
 	bool CastWhileStunned();
