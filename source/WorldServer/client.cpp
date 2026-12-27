@@ -931,6 +931,8 @@ void Client::SendCharInfo() {
 	if (!GetPlayer()->IsReturningFromLD()) {
 		database.LoadCharacterSpellEffects(GetCharacterID(), this, DB_TYPE_MAINTAINEDEFFECTS);
 		database.LoadCharacterSpellEffects(GetCharacterID(), this, DB_TYPE_SPELLEFFECTS);
+		// the player is in the zone now: cast the passives the spell book load could not (Player::AddPassiveSpell)
+		GetPlayer()->ApplyPassiveSpells();
 	}
 	else {
 		Spawn* pet_spawn = nullptr;
