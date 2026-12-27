@@ -1853,14 +1853,15 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 				}
 			}
 
-			if(spell->spell->GetSpellData()->success_message.length() > 0){
+			// passives and traits cast themselves at every zone-in and revive: no chat line for them
+			if(!passive && spell->spell->GetSpellData()->success_message.length() > 0){
 				if(client){
 					string success_message = spell->spell->GetSpellData()->success_message;
 					ReplaceEffectTokens(success_message, spell->caster, target);
 					client->Message(CHANNEL_SPELLS, success_message.c_str());
 				}
 			}
-			if(spell->spell->GetSpellData()->effect_message.length() > 0){
+			if(!passive && spell->spell->GetSpellData()->effect_message.length() > 0){
 				string effect_message = spell->spell->GetSpellData()->effect_message;
 				ReplaceEffectTokens(effect_message, spell->caster, target);
 				
