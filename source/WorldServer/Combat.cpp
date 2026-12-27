@@ -878,6 +878,15 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 
 	Entity* entity_victim = (Entity*)victim;
 	float chance = 80 + bonus; //80% base chance that the victim will get hit (plus bonus)
+
+	// harder to hit, land a spell on or avoid a higher level target, easier against a lower one (both ways, players and NPCs)
+	if(!lua_spell || lua_spell->spell->GetSpellData()->spell_book_type != SPELL_BOOK_TYPE_TRADESKILL) {
+		float per_level = rule_manager.GetZoneRule(GetZoneID(), R_Combat, LevelDifferenceHitModifier)->GetFloat();
+		sint16 attacker_level = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
+		sint16 victim_level = entity_victim->GetInfoStruct()->get_effective_level() != 0 ? entity_victim->GetInfoStruct()->get_effective_level() : entity_victim->GetLevel();
+		chance -= per_level * (victim_level - attacker_level);
+		LogWrite(COMBAT__DEBUG, 9, "Combat", "LevelDifference: attacker %i, victim %i, chance %f", attacker_level, victim_level, chance);
+	}
 	sint16 roll_chance = 100;
 	if(is_caster_spell) {
 		chance += CalculateLevelStatBonus(GetWis());

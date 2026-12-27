@@ -139,6 +139,7 @@ enum RuleType {
 	YellGuardMaxResponders,
 	YellGuardFactions,
 	GuardsIgnoreFactionAggro,
+	LevelDifferenceHitModifier,
 
 	/* SPAWN */
 	SpeedMultiplier,
