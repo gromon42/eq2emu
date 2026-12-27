@@ -4581,7 +4581,52 @@ void Spawn::CalculateNewFearpoint()
 		auto Node = zone->pathing->GetRandomLocation(glm::vec3(GetX(), GetZ(), GetY()));
 		if (Node.x != 0.0f || Node.y != 0.0f || Node.z != 0.0f) {
 			AddRunningLocation(Node.x, Node.y, Node.z, GetSpeed(), 0, true, true, "", true);
+			return;
 		}
+	}
+
+	CalculateFearpointWithoutNavmesh();
+}
+
+void Spawn::CalculateFearpointWithoutNavmesh()
+{
+	const float pi = 3.14159265358979323846f;
+	const float max_climb = 6.0f;
+
+	// run away from whoever this spawn is fighting; with nobody, any direction
+	float away = MakeRandomFloat(0.0f, 2.0f * pi);
+	Spawn* threat = GetTarget();
+	if (threat && threat != this) {
+		float dx = GetX() - threat->GetX();
+		float dz = GetZ() - threat->GetZ();
+		if (dx != 0.0f || dz != 0.0f)
+			away = atan2(dz, dx);
+	}
+
+	bool has_map = GetMap() && GetMap()->IsMapLoaded();
+	for (int8 attempt = 0; attempt < 8; attempt++) {
+		// straight away first, then up to 90 degrees off to either side
+		float spread = (attempt == 0) ? 0.0f : MakeRandomFloat(-1.0f, 1.0f) * (pi / 2.0f) * attempt / 7.0f;
+		float angle = away + spread;
+		float distance = MakeRandomFloat(10.0f, 15.0f);
+		float x = GetX() + cos(angle) * distance;
+		float z = GetZ() + sin(angle) * distance;
+		float y = GetY();
+
+		if (has_map) {
+			// a wall between here and there, or no floor close to this height: try another direction
+			if (!CheckLoS(glm::vec3(GetX(), GetZ(), GetY() + 2.0f), glm::vec3(x, z, y + 2.0f)))
+				continue;
+
+			float ground = FindBestZ(glm::vec3(x, z, y + max_climb));
+			if (ground == BEST_Z_INVALID || fabs(ground - GetY()) > max_climb)
+				continue;
+
+			y = ground;
+		}
+
+		AddRunningLocation(x, y, z, GetSpeed(), 0, true, true, "", has_map);
+		return;
 	}
 }
 
