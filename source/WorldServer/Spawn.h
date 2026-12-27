@@ -1274,7 +1274,7 @@ public:
 
 	void CalculateNewFearpoint();
 	// fear in a zone without a navmesh: a point 10 to 15 m away from the spawn's target, clear of walls on the zone map
-	void CalculateFearpointWithoutNavmesh();
+	void CalculateFearpointWithoutNavmesh(); // pipeline test
 
 	enum SpawnProximityType {
 		SPAWNPROXIMITY_DATABASE_ID = 0,
