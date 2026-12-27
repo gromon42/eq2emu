@@ -251,6 +251,7 @@ enum RuleType {
 	MinistrationPowerReductionSkill,
 	MasterSkillReduceSpellResist,
 	UseClassicSpellLevel,
+	HostileSpellResistRoll,
 
 	/* ZONE TIMERS */
 	RegenTimer,

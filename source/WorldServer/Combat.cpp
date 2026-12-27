@@ -493,6 +493,8 @@ bool Entity::SpellAttack(Spawn* victim, float distance, LuaSpell* luaspell, int8
 		hit_result = DAMAGE_PACKET_RESULT_SUCCESSFUL;
 		is_tick = true;
 	}
+	else if (luaspell->hit_rolled) // rolled once per target before cast() (SpellProcess::RollHostileSpellHits); targets that avoided it were dropped
+		hit_result = DAMAGE_PACKET_RESULT_SUCCESSFUL;
 	else if(spell->GetSpellData()->type == SPELL_BOOK_TYPE_COMBAT_ART)
 		hit_result = DetermineHit(victim, packet_type, damage_type, 0, false, luaspell);
 	else
