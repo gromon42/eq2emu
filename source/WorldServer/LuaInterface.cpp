@@ -19,6 +19,7 @@
 */
 
 #include "LuaInterface.h"
+#include <set>
 #include "LuaFunctions.h"
 #include "WorldDatabase.h"
 #include "SpellProcess.h"
@@ -292,17 +293,22 @@ void LuaInterface::DestroySpells() {
 	MSpells.lock();
 	MSpellDelete.lock();
 	MSpellScripts.writelock(__FUNCTION__, __LINE__);
+	// only called while the world shuts down: the LuaSpell objects are left to the process exit, because
+	// pending deletes, timers and the effects of spawns already deleted can still hold them; each Lua
+	// state is closed once
+	std::set<lua_State*> states;
 	map<string, map<lua_State*, LuaSpell*> >::iterator spell_script_itr;
 	for(spell_script_itr = spell_scripts.begin(); spell_script_itr != spell_scripts.end(); spell_script_itr++) {
 		map<lua_State*, LuaSpell*>::iterator inner_itr;
 		for(inner_itr = spell_script_itr->second.begin(); inner_itr != spell_script_itr->second.end(); inner_itr++) {
-			LuaSpell* cur_spell = inner_itr->second;
-			SetLuaUserDataStale(cur_spell);
-			RemoveCurrentSpell(inner_itr->first, inner_itr->second, false, true, false);
-			lua_close(inner_itr->first);
-			safe_delete(cur_spell);
+			if(inner_itr->second)
+				SetLuaUserDataStale(inner_itr->second);
+			if(inner_itr->first)
+				states.insert(inner_itr->first);
 		}
 	}
+	for(lua_State* state : states)
+		lua_close(state);
 	current_spells.clear();
 	
 	spell_scripts.clear();
@@ -799,7 +805,7 @@ void LuaInterface::RemoveCurrentSpell(lua_State* state, LuaSpell* cur_spell, boo
 		MSpellDelete.lock();
 	}
 	map<lua_State*, LuaSpell*>::iterator itr = current_spells.find(state);
-	if(removeSpellScript && itr->second) {
+	if(removeSpellScript && cur_spell) {
 		MSpellScripts.writelock(__FUNCTION__, __LINE__);
 		map<string, map<lua_State*, LuaSpell*> >::iterator spell_script_itr = spell_scripts.find(cur_spell->file_name);
 		if(spell_script_itr != spell_scripts.end()) {
@@ -3052,6 +3058,19 @@ bool LuaInterface::RunRegionScript(string script_name, const char* function_name
 	}
 	else
 		return false;
+}
+
+void LuaInterface::ReleaseUnusedSpell(LuaSpell*& spell) {
+	if(!spell)
+		return;
+
+	SetLuaUserDataStale(spell);
+	RemoveCurrentSpell(spell->state, spell);
+	if(spell->spell && spell->spell->IsCopiedSpell()) {
+		RemoveCustomSpell(spell->spell->GetSpellID());
+		safe_delete(spell->spell);
+	}
+	safe_delete(spell);
 }
 
 void LuaInterface::AddPendingSpellDelete(LuaSpell* spell) {
