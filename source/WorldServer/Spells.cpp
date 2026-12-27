@@ -2128,6 +2128,11 @@ bool Spell::IsCopiedSpell() {
 	return copied_spell;
 }
 
+bool Spell::IsReappliedPassive() {
+	SpellData* data = GetSpellData();
+	return data && data->not_maintained && data->spell_book_type == SPELL_BOOK_TYPE_NOT_SHOWN;
+}
+
 void Spell::ModifyCastTime(Entity* caster){
 	int16 cast_time = spell->orig_cast_time;
 	spell->cast_time = cast_time;

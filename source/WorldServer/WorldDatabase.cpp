@@ -8332,6 +8332,12 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			LogWrite(LUA__WARNING, 0, "LUA", "WorldDatabase::LoadCharacterSpellEffects: GetSpell(%u, %u), no icon set, this must be a heroic opportunity or incorrectly configured spell!", spell_id, tier);
 			continue;
 		}
+
+		// passives and traits come back from the spell book at zone-in (Player::ApplyPassiveSpells); rows saved before that rule are skipped
+		if(spell->IsReappliedPassive()) {
+			lua_interface->ReleaseUnusedSpell(lua_spell);
+			continue;
+		}
 		
 		bool isMaintained = false;
 		bool isExistingLuaSpell = false;
