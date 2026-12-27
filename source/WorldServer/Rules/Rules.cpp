@@ -415,6 +415,7 @@ void RuleManager::Init()
 	RULE_INIT(R_Spells, MasterSkillReduceSpellResist, "25"); // divides by integer value to establish how much skill bonus for reducing spell resistance on target
 	RULE_INIT(R_Spells, UseClassicSpellLevel, "0"); // Uses fractional spell levels (eg. you gain spells inbetween levels).
 	RULE_INIT(R_Spells, HostileSpellResistRoll, "2"); // hit/resist roll per target before a hostile spell's cast() runs, so control and debuff spells can be resisted: 0 = off (only SpellDamage rolls), 1 = spells only, 2 = spells and combat arts
+	RULE_INIT(R_Spells, SpellResistibilityPivot, "0.76"); // spells with a resistibility above this lose (1 - e^(-1.25 * (resistibility - pivot))) * 100 points of hit chance, below it they gain; upstream used 0.6
 	
 	RULE_INIT(R_Expansion, GlobalExpansionFlag, "0");
 	RULE_INIT(R_Expansion, GlobalHolidayFlag, "0");

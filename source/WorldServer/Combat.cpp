@@ -829,7 +829,9 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 		
 	if(is_caster_spell && lua_spell) {
 		if(lua_spell->spell->GetSpellData()->resistibility > 0) {
-			float pivot = 0.6f; // Central resistibility point (we seem to have .65 - .75 for our resistability usually)
+			// Central resistibility point. Class spells run 0.90 (tier 1) down to 0.76 (tier 10); at 0.76 a
+			// tier 4 spell (0.86) from a level 10 caster lands about 75% of the time on a same level target
+			float pivot = rule_manager.GetZoneRule(GetZoneID(), R_Spells, SpellResistibilityPivot)->GetFloat();
 			float scale_factor = 1.25f; // steepness control
 
 			// Clamps to avoid extreme values
