@@ -8339,7 +8339,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 		Client* tmpCaster = nullptr;
 		if(caster_char_id == player->GetCharacterID() && (target_char_id == 0xFFFFFFFF || target_char_id == player->GetCharacterID()) && (effect = player->GetMaintainedSpell(spell_id, true)) != nullptr)
 		{
-			safe_delete(lua_spell);
+			lua_interface->ReleaseUnusedSpell(lua_spell);
 			lua_spell = effect->spell;
 			if(lua_spell)
 				spell = lua_spell->spell;
@@ -8351,7 +8351,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 		{
 			if(effect->spell && (effect->spell_id == spell_id || effect->inherited_spell_id == spell_id))
 			{
-				safe_delete(lua_spell);
+				lua_interface->ReleaseUnusedSpell(lua_spell);
 				if(tmpCaster->GetCurrentZone() == player->GetZone())
 					spellProcess->AddLuaSpellTarget(effect->spell, client->GetPlayer()->GetID());
 				lua_spell = effect->spell;
@@ -8363,7 +8363,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			else
 			{
 				LogWrite(LUA__WARNING, 0, "LUA", "WorldDatabase::LoadCharacterSpellEffects: GetSpell(%u, %u, '%s'), something went wrong loading another characters maintained spell. Effect has spell id %u", spell_id, tier, lua_file.c_str(), effect ? effect->spell_id : 0);
-				safe_delete(lua_spell);
+				lua_interface->ReleaseUnusedSpell(lua_spell);
 				continue;
 			}
 		}
@@ -8375,7 +8375,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 		}
 		else if(db_spell_type == DB_TYPE_MAINTAINEDEFFECTS)
 		{
-			safe_delete(lua_spell);
+			lua_interface->ReleaseUnusedSpell(lua_spell);
 			if(!target_char_id)
 				continue;
 			
@@ -8455,7 +8455,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			if (caster_char_id != player->GetCharacterID() && lua_spell->spell->GetSpellData()->group_spell && lua_spell->spell->GetSpellData()->friendly_spell)
 				{
 					if(!isExistingLuaSpell)
-						safe_delete(lua_spell);
+						lua_interface->ReleaseUnusedSpell(lua_spell);
 					continue;
 				}
 			
@@ -8479,7 +8479,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 						LogWrite(LUA__WARNING, 0, "LUA", "WorldDatabase::LoadCharacterSpellEffects: %s lua_spell caster %s (%u), caster char id: %u, found player %s, SKIPPED due to R_Spells, EnableCrossZoneTargetBuffs.", lua_spell->spell->GetName(), lua_spell->caster ? lua_spell->caster->GetName() : "", lua_spell->caster ? lua_spell->caster->GetID() : 0, caster_char_id, tmpCaster->GetPlayer()->GetName());
 						if(!isExistingLuaSpell)
 						{
-							safe_delete(lua_spell);
+							lua_interface->ReleaseUnusedSpell(lua_spell);
 						}
 						else
 						{
@@ -8497,7 +8497,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			{					
 				LogWrite(LUA__ERROR, 0, "LUA", "WorldDatabase::LoadCharacterSpellEffects: %s lua_spell caster %s (%u), caster char id: %u, failed to find caster will delete: %u", lua_spell->spell->GetName(), lua_spell->caster ? lua_spell->caster->GetName() : "", lua_spell->caster ? lua_spell->caster->GetID() : 0, caster_char_id, isExistingLuaSpell);
 				if(!isExistingLuaSpell)
-					safe_delete(lua_spell);
+					lua_interface->ReleaseUnusedSpell(lua_spell);
 				continue;
 			}
 			if(spell->GetSpellData()->duration_until_cancel)
