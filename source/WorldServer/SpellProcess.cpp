@@ -1581,25 +1581,35 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if (lua_interface) {
 			bool result = false;
 			std::string outCall = lua_interface->AddSpawnPointers(lua_spell, false, true);
+			// the precast function and its two arguments (Caster, Target) are on the stack; its results replace them
+			int stack_base = lua_gettop(lua_spell->state) - 3;
 			if (outCall.length() > 0 && lua_pcall(lua_spell->state, 2, LUA_MULTRET, 0) == 0) {
 				int8 error = SPELL_ERROR_CANNOT_PREPARE;
-				if(lua_istable(lua_spell->state, -1)) {
-					lua_rawgeti(lua_spell->state, -1, 1);
+				int first = stack_base + 1;
+				int result_count = lua_gettop(lua_spell->state) - stack_base;
+				if(result_count >= 1 && lua_istable(lua_spell->state, first)) {
+					lua_rawgeti(lua_spell->state, first, 1);
 					if(lua_isboolean(lua_spell->state, -1)) {
 						result = lua_toboolean(lua_spell->state,-1);
 					}
 					lua_pop(lua_spell->state, 1);
 					
-					lua_rawgeti(lua_spell->state, -1, 2);
+					lua_rawgeti(lua_spell->state, first, 2);
 					if(lua_isnumber(lua_spell->state, -1)) {
 						error = lua_tonumber(lua_spell->state,-1);
 					}
 					lua_pop(lua_spell->state, 1);
 				}
-				else if (lua_toboolean(lua_spell->state, -1))
-				{
-					result = lua_toboolean(lua_spell->state, -1);
-					lua_pop(lua_spell->state, 1);
+				else if (result_count >= 1) {
+					// "return false, <error>": the first value decides, the second is the error to show.
+					// A number counts as C does (0 refuses), for scripts that "return 0" to refuse
+					if(lua_type(lua_spell->state, first) == LUA_TNUMBER)
+						result = (lua_tonumber(lua_spell->state, first) != 0);
+					else
+						result = lua_toboolean(lua_spell->state, first);
+
+					if(result_count >= 2 && lua_isnumber(lua_spell->state, first + 1) && lua_tonumber(lua_spell->state, first + 1) != 0)
+						error = lua_tonumber(lua_spell->state, first + 1);
 				}
 				lua_interface->ResetFunctionStack(lua_spell->state);
 
