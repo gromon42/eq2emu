@@ -159,7 +159,9 @@ void SpellProcess::Process(){
 				if (spell->spell->GetSpellData()->call_frequency > 0 && !ProcessSpell(spell, false)) {
 					DeleteCasterSpell(spell, "expired");
 				}
-				else if (((spell->timer.GetDuration() * spell->num_calls) >= spell->spell->GetSpellData()->duration1 * 100) || 
+				// num_calls starts at 1 after cast(), so timer * num_calls is the time of the next tick: end once it would
+				// fall past the duration, which keeps the tick that lands exactly on it (24 s at 4 s: 6 ticks, not 5)
+				else if (((spell->timer.GetDuration() * spell->num_calls) > spell->spell->GetSpellData()->duration1 * 100) || 
 						 (spell->restored && (spell->timer.GetSetAtTrigger() * spell->num_calls) >= spell->spell->GetSpellData()->duration1 * 100))
 					DeleteCasterSpell(spell, "expired");
 			}
