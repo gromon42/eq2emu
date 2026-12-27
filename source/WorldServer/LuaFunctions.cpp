@@ -6979,11 +6979,10 @@ int	EQ2Emu_lua_GetEquippedItemBySlot(lua_State* state) {
 		lua_interface->LogError("%s: LUA GetEquippedItemBySlot command error: spawn is not an entity", lua_interface->GetScriptName(state));
 		return 0;
 	}
+	// an empty slot is a normal answer (no shield, no bow): nil, no error
 	Item* item = ((Entity*)spawn)->GetEquipmentList()->GetItem(slot);
-	if (!item) {
-		lua_interface->LogError("%s: LUA GetEquippedItemBySlot command error: item was not found in slot", lua_interface->GetScriptName(state));
+	if (!item)
 		return 0;
-	}
 	lua_interface->SetItemValue(state, item);
 	return 1;
 }

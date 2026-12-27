@@ -1010,6 +1010,13 @@ void Entity::ChangeRangedWeapon(){
 		GetInfoStruct()->set_ranged_weapon_damage_high(item->ranged_info->weapon_info.damage_high3 + str_offset_dmg);
 		GetInfoStruct()->set_ranged_weapon_type(item->GetWeaponType());
 	}
+	else {
+		// nothing in the ranged slot: no ranged delay, damage or type left over from the last bow
+		GetInfoStruct()->set_ranged_weapon_delay(0);
+		GetInfoStruct()->set_ranged_weapon_damage_low(0);
+		GetInfoStruct()->set_ranged_weapon_damage_high(0);
+		GetInfoStruct()->set_ranged_weapon_type(0);
+	}
 }
 
 void Entity::UpdateWeapons() {
