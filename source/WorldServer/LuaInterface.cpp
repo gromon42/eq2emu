@@ -20,6 +20,8 @@
 
 #include "LuaInterface.h"
 #include <set>
+#include <fstream>
+#include <sstream>
 #include "LuaFunctions.h"
 #include "WorldDatabase.h"
 #include "SpellProcess.h"
@@ -3058,6 +3060,24 @@ bool LuaInterface::RunRegionScript(string script_name, const char* function_name
 	}
 	else
 		return false;
+}
+
+bool LuaInterface::SpellScriptDealsDamage(const std::string& file_name) {
+	std::lock_guard<std::mutex> lock(MSpellDamageScripts);
+	auto itr = spell_scripts_dealing_damage.find(file_name);
+	if(itr != spell_scripts_dealing_damage.end())
+		return itr->second;
+
+	std::string path = file_name;
+	if(path.find(".lua") == std::string::npos)
+		path.append(".lua");
+
+	std::ifstream file(path);
+	std::stringstream contents;
+	contents << file.rdbuf();
+	bool deals_damage = contents.str().find("SpellDamage") != std::string::npos;
+	spell_scripts_dealing_damage[file_name] = deals_damage;
+	return deals_damage;
 }
 
 void LuaInterface::ReleaseUnusedSpell(LuaSpell*& spell) {

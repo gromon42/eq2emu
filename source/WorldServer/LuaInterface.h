@@ -24,6 +24,7 @@
 #include <mutex>
 #include <shared_mutex>
 #include <unordered_set>
+#include <set>
 
 #include "Spawn.h"
 #include "Spells.h"
@@ -115,6 +116,8 @@ struct LuaSpell{
 	std::vector<int32> rolled_targets;
 	std::vector<int32> effect_resisted_targets;
 	std::map<int32, bool> damage_rolls;
+	// every target that resisted the effects; no effect function reaches them for the rest of the spell
+	std::set<int32> effects_resisted_by;
 	bool			has_damaged;
 	bool			is_damage_spell;
 	bool			interrupted;
@@ -214,6 +217,16 @@ struct LuaSpell{
 			return itr != damage_rolls.end() && !itr->second;
 		}), ret.end());
 		return ret;
+	}
+
+	void AddEffectResisted(int32 id) {
+		std::unique_lock lock(targets_mutex);
+		effects_resisted_by.insert(id);
+	}
+
+	bool IsEffectResisted(int32 id) const {
+		std::shared_lock lock(targets_mutex);
+		return effects_resisted_by.count(id) > 0;
 	}
 
 	void SwapTargets(std::vector<int32>& new_targets) {
@@ -507,6 +520,8 @@ public:
 	void			RemoveCurrentSpell(lua_State* state, LuaSpell* cur_spell, bool needsLock = true, bool removeCurSpell = true, bool removeSpellScript = true);
 	// frees a LuaSpell that GetSpell handed out but that never ran, and gives its Lua state back to the pool
 	void			ReleaseUnusedSpell(LuaSpell*& spell);
+	// true when the spell script's text calls SpellDamage or SpellDamageExt; read once per script
+	bool			SpellScriptDealsDamage(const std::string& file_name);
 	bool			CallSpellProcess(LuaSpell* spell, int8 num_parameters, std::string functionCalled);
 	LuaSpell*		GetSpell(const char* name, bool use = true);
 	void			UseItemScript(const char* name, lua_State* state, bool val);
@@ -609,6 +624,8 @@ private:
 	map<string, map<lua_State*, bool> > player_scripts;
 	map<string, map<lua_State*, bool> > region_scripts;
 	map<string, map<lua_State*, LuaSpell*> > spell_scripts;
+	std::map<std::string, bool> spell_scripts_dealing_damage;
+	std::mutex MSpellDamageScripts;
 
 	map<int32, LuaSpell*> custom_spells;
 	std::deque<int32> custom_free_spell_ids;
