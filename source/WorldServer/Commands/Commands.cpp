@@ -2101,6 +2101,12 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 					if (!spell_tier)
 						spell_tier = 1;
 					Spell* spell = master_spell_list.GetSpell(spell_id, spell_tier);
+					// only an ability in the spellbook, at that tier or a higher one; GMs can cast anything
+					if (spell && client->GetAdminStatus() < 100 && !client->GetPlayer()->HasSpell(spell_id, spell_tier, true)) {
+						LogWrite(COMMAND__WARNING, 0, "Command", "%s tried /useability %u tier %u without it in the spellbook", client->GetPlayer()->GetName(), spell_id, spell_tier);
+						client->SimpleMessage(CHANNEL_COLOR_RED, "You do not know that ability.");
+						spell = nullptr;
+					}
 					if (spell) {
 						if (strncmp(spell->GetName(), "Gathering", 9) == 0 || strncmp(spell->GetName(), "Mining", 6) == 0 || strncmp(spell->GetName(), "Trapping", 8) == 0 || strncmp(spell->GetName(), "Foresting", 9) == 0 || strncmp(spell->GetName(), "Fishing", 7) == 0 || strncmp(spell->GetName(), "Collecting", 10) == 0)
 							client->GetCurrentZone()->ProcessSpell(spell, client->GetPlayer(), cmdTarget, true, true);
