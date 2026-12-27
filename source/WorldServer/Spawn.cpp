@@ -3040,16 +3040,17 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 
 	//Send spell effects for target window
 	if(IsEntity()){
-		InfoStruct* info = ((Entity*)this)->GetInfoStruct();
+		SpellEffects shown_effects[45];
 		int8 i = 0;
 		int16 backdrop = 0;
 		int16 spell_icon = 0;
 		int32 spell_id = 0;
 		LuaSpell* spell = 0;
 		((Entity*)this)->GetSpellEffectMutex()->readlock(__FUNCTION__, __LINE__);
+		((Entity*)this)->GetShownSpellEffects(shown_effects);
 		while(i < 30){
 			//Change value of spell id for this packet if spell exists
-			spell_id = info->spell_effects[i].spell_id;
+			spell_id = shown_effects[i].spell_id;
 			if(spell_id > 0)
 				spell_id = 0xFFFFFFFF - spell_id;
 			else {
@@ -3058,7 +3059,7 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 			packet->setSubstructDataByName("spell_effects", "spell_id", spell_id, i);
 
 			//Change value of spell icon for this packet if spell exists
-			spell_icon = info->spell_effects[i].icon;
+			spell_icon = shown_effects[i].icon;
 			if(spell_icon > 0){
 				if(!(spell_icon == 0xFFFF))
 					spell_icon = 0xFFFF - spell_icon;
@@ -3068,7 +3069,7 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 			packet->setSubstructDataByName("spell_effects", "spell_icon", spell_icon, i);
 
 			//Change backdrop values to match values in this packet
-			backdrop = info->spell_effects[i].icon_backdrop;
+			backdrop = shown_effects[i].icon_backdrop;
 			switch(backdrop){
 				case 312:
 					backdrop = 33080;
@@ -3096,7 +3097,7 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 			}
 
 			packet->setSubstructDataByName("spell_effects", "spell_icon_backdrop", backdrop, i);
-			spell = info->spell_effects[i].spell;
+			spell = shown_effects[i].spell;
 			if (spell_id && spell_id != 0xFFFFFFFF && spell)
 				packet->setSubstructDataByName("spell_effects", "spell_triggercount", spell->num_triggers, i);
 			i++;

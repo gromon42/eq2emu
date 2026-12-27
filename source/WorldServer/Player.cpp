@@ -856,6 +856,8 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		Spawn* maintained_target = 0;
 		player->GetSpellEffectMutex()->readlock(__FUNCTION__, __LINE__);
 		player->GetMaintainedMutex()->readlock(__FUNCTION__, __LINE__);
+		SpellEffects shown_effects[45];
+		player->GetShownSpellEffects(shown_effects);
 		for (int i = 0; i < 45; i++) {
 			if (i < 30) {
 				maintained_target = player->GetZone() ? player->GetZone()->GetSpawnByID(info_struct->maintained_effects[i].target) : nullptr;
@@ -877,15 +879,15 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 			}
 			else if (version < 942)//version 942 added 15 additional spell effect slots
 				break;
-			packet->setSubstructDataByName("spell_effects", "spell_id", info_struct->spell_effects[i].spell_id, i, 0);
-			packet->setSubstructDataByName("spell_effects", "total_time", info_struct->spell_effects[i].total_time, i, 0);
-			expireTimestamp = info_struct->spell_effects[i].expire_timestamp;
+			packet->setSubstructDataByName("spell_effects", "spell_id", shown_effects[i].spell_id, i, 0);
+			packet->setSubstructDataByName("spell_effects", "total_time", shown_effects[i].total_time, i, 0);
+			expireTimestamp = shown_effects[i].expire_timestamp;
 			if (expireTimestamp == 0xFFFFFFFF)
 				expireTimestamp = 0;
 			packet->setSubstructDataByName("spell_effects", "expire_timestamp", expireTimestamp, i, 0);
-			packet->setSubstructDataByName("spell_effects", "icon", info_struct->spell_effects[i].icon, i, 0);
-			packet->setSubstructDataByName("spell_effects", "icon_type", info_struct->spell_effects[i].icon_backdrop, i, 0);
-			if(info_struct->spell_effects[i].spell && info_struct->spell_effects[i].spell->spell && info_struct->spell_effects[i].spell->spell->GetSpellData()->friendly_spell == 1)
+			packet->setSubstructDataByName("spell_effects", "icon", shown_effects[i].icon, i, 0);
+			packet->setSubstructDataByName("spell_effects", "icon_type", shown_effects[i].icon_backdrop, i, 0);
+			if(shown_effects[i].spell && shown_effects[i].spell->spell && shown_effects[i].spell->spell->GetSpellData()->friendly_spell == 1)
 				packet->setSubstructDataByName("spell_effects", "cancellable", 1, i); 
 		}
 		player->GetMaintainedMutex()->releasereadlock(__FUNCTION__, __LINE__);

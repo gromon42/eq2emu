@@ -1426,6 +1426,7 @@ public:
 
 	void DeleteSpellEffects(bool removeClient = false);
 	void RemoveSpells(bool unfriendlyOnly = false);
+	void GetShownSpellEffects(SpellEffects* list);
 	void MapInfoStruct();
 	void RegisterProperty(const std::string& name);
 	void SetProperty(const std::string& name, const std::string& value);

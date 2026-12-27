@@ -33,6 +33,7 @@
 #include "Rules/Rules.h"
 #include "LuaInterface.h"
 #include "WorldDatabase.h"
+#include "Traits/Traits.h"
 
 extern World world;
 extern MasterItemList master_item_list;
@@ -41,6 +42,7 @@ extern MasterSkillList master_skill_list;
 extern RuleManager rule_manager;
 extern Classes classes;
 extern LuaInterface* lua_interface;
+extern MasterTraitList master_trait_list;
 extern WorldDatabase database;
 
 Entity::Entity(){
@@ -147,6 +149,25 @@ void Entity::DeleteSpellEffects(bool removeClient)
 			lua_interface->RemoveSpell(deletedPtrItrs->first, false, removeClient, "", removeClient, false, this);
 		else
 			lua_interface->RemoveSpell(deletedPtrItrs->first, false, removeClient, "", removeClient, true, this);
+	}
+}
+
+// Copies the spell effects the client shows as icons into list (45 slots). The traits a
+// player chose while levelling are passives: their bonus applies, but they are not buffs.
+// The caller holds the spell effect mutex.
+void Entity::GetShownSpellEffects(SpellEffects* list) {
+	int8 count = 0;
+	for (int i = 0; i < 45; i++) {
+		SpellEffects* effect = &GetInfoStruct()->spell_effects[i];
+		if (effect->spell_id != 0xFFFFFFFF && effect->spell && effect->spell->spell &&
+			effect->spell->spell->GetSpellData()->spell_book_type == SPELL_BOOK_TYPE_NOT_SHOWN &&
+			master_trait_list.GetTrait(effect->spell->spell->GetSpellID()))
+			continue;
+		list[count++] = *effect;
+	}
+	while (count < 45) {
+		list[count] = SpellEffects();
+		list[count++].spell_id = 0xFFFFFFFF;
 	}
 }
 
