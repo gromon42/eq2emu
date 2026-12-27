@@ -2311,7 +2311,7 @@ LuaSpell* LuaInterface::LoadSpellScript(const char* name)  {
 		spell->caster = 0;
 		spell->initial_target = 0;
 		spell->resisted = false;
-		spell->hit_rolled = false;
+		spell->effect_rolled = false;
 		spell->has_damaged = false;
 		spell->is_damage_spell = false;
 		spell->interrupted = false;
@@ -2661,7 +2661,7 @@ LuaSpell* LuaInterface::CreateSpellScript(const char* name, lua_State* existStat
 	new_spell->state = existState;
 	new_spell->file_name = string(name);
 	new_spell->resisted = false;
-	new_spell->hit_rolled = false;
+	new_spell->effect_rolled = false;
 	new_spell->is_damage_spell = false;
 	new_spell->has_damaged = false;
 	new_spell->interrupted = false;

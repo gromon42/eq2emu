@@ -1913,7 +1913,8 @@ int EQ2Emu_lua_SpellDamage(lua_State* state) {
 		return 0;
 	Spawn* target = lua_interface->GetSpawn(state);
 	LuaSpell* luaspell = lua_interface->GetCurrentSpell(state);
-	if(!luaspell || luaspell->resisted) {
+	// with effects rolled before cast(), a target that resisted them still takes its own damage roll
+	if(!luaspell || (luaspell->resisted && !luaspell->effect_rolled)) {
 		lua_interface->ResetFunctionStack(state);
 		lua_interface->SetBooleanValue(state, false);
 		return 1;
@@ -1950,11 +1951,13 @@ int EQ2Emu_lua_SpellDamage(lua_State* state) {
 	if (caster && caster->IsEntity()) {
 		bool race_match = false;
 		bool success = false;
-		luaspell->resisted = false;
-		if (luaspell->GetTargetCount() > 0) {
+		if (!luaspell->effect_rolled)
+			luaspell->resisted = false;
+		std::vector<int32> damage_targets = luaspell->GetDamageTargets();
+		if (damage_targets.size() > 0) {
 			ZoneServer* zone = luaspell->zone;
 			Spawn* target = 0;
-			for (int32 id : luaspell->GetTargets()) {
+			for (int32 id : damage_targets) {
 				if ((target = zone->GetSpawnByID(id))) {
 
 					if (race_req.size() > 0) {
@@ -2017,7 +2020,8 @@ int EQ2Emu_lua_SpellDamageExt(lua_State* state) {
 		return 0;
 	Spawn* target = lua_interface->GetSpawn(state);
 	LuaSpell* luaspell = lua_interface->GetCurrentSpell(state);
-	if(!luaspell || luaspell->resisted) {
+	// with effects rolled before cast(), a target that resisted them still takes its own damage roll
+	if(!luaspell || (luaspell->resisted && !luaspell->effect_rolled)) {
 		lua_interface->ResetFunctionStack(state);
 		lua_interface->SetBooleanValue(state, false);
 		return 1;
@@ -2056,11 +2060,13 @@ int EQ2Emu_lua_SpellDamageExt(lua_State* state) {
 	if (caster && caster->IsEntity()) {
 		bool race_match = false;
 		bool success = false;
-		luaspell->resisted = false;
-		if (luaspell->GetTargetCount() > 0) {
+		if (!luaspell->effect_rolled)
+			luaspell->resisted = false;
+		std::vector<int32> damage_targets = luaspell->GetDamageTargets();
+		if (damage_targets.size() > 0) {
 			ZoneServer* zone = luaspell->zone;
 			Spawn* target = 0;
-			for (int32 id : luaspell->GetTargets()) {
+			for (int32 id : damage_targets) {
 				if ((target = zone->GetSpawnByID(id))) {
 
 					if (race_req.size() > 0) {

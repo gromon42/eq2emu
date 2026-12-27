@@ -718,8 +718,8 @@ void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
 		else
 			UnlockAllSpells(client);
 		
-		if(spell->resisted && spell->spell->GetSpellData()->recast > 0)
-			CheckRecast(spell->spell, client->GetPlayer(), 0.5f); // half sec recast on resisted spells
+		if(spell->resisted && !spell->effect_rolled && spell->spell->GetSpellData()->recast > 0)
+			CheckRecast(spell->spell, client->GetPlayer(), 0.5f); // half sec recast on resisted spells (not with HostileSpellResistRoll)
 		else if (!spell->interrupted)
 			CheckRecast(spell->spell, client->GetPlayer());
 		else if(spell->caster && spell->caster->IsPlayer())
@@ -1813,14 +1813,25 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 	
 	bool allTargets = (spell->spell->GetSpellData()->spell_type == SPELL_TYPE_ALLGROUPTARGETS);
 	
-	// a spell every target avoided never runs its cast(): no effect, no success message, short recast
-	if (!processedSpell && !spell->resisted)
+	// effects rolled before cast() (HostileSpellResistRoll): a nuke or DoT every target resisted still runs cast(),
+	// its damage rolls on its own; a control or debuff spell every target resisted does not
+	int8 spell_type = spell->spell->GetSpellData()->spell_type;
+	bool damage_type_spell = (spell_type == SPELL_TYPE_DD || spell_type == SPELL_TYPE_DOT);
+	if (!spell->resisted || (spell->effect_rolled && damage_type_spell))
 		processedSpell = ProcessSpell(spell, true, 0, 0, allTargets);
 
-	spell->hit_rolled = false;
+	// resisted by every target: power and the normal recast are spent and the heroic opportunity is credited,
+	// but there is no effect, success message or spell icon
+	bool roll_resisted = false;
+	if (spell->effect_rolled && (processedSpell || spell->resisted))
+		roll_resisted = SettleHostileSpellRoll(spell);
 
 	if(spell->resisted && spell->spell->GetSpellData()->duration1) {
 		DeleteActiveSpell(spell, true);
+	}
+	if(roll_resisted) {
+		std::vector<int32> rolled_targets = spell->rolled_targets;
+		spell->SwapTargets(rolled_targets);
 	}
 	// Quick hack to prevent a crash on spells that zones the caster (Gate)
 	if (!spell->caster) {
@@ -1836,7 +1847,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 
 	ZoneServer* zone = spell->caster->GetZone();
 	Spawn* target = 0;
-	if(processedSpell){
+	if(processedSpell && !roll_resisted){
 		for (int32 id : spell->GetTargets()) {
 			target = zone->GetSpawnByID(id);
 			if (!target)
@@ -1874,7 +1885,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 			}
 		}
 	}
-	else{
+	else if(!roll_resisted){
 		if (!passive)
 			SendFinishedCast(spell, client);
 		DeleteActiveSpell(spell, true);
@@ -2076,6 +2087,8 @@ void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
 	Entity* caster = spell->caster;
 	// SpellAttack sets the damage type later; before cast() only the weapon (combat arts) is known
 	int8 damage_type = is_combat_art ? caster->GetPrimaryWeaponType() : DAMAGE_PACKET_DAMAGE_TYPE_MAGIC;
+	// a nuke or DoT shows its own damage roll; this roll only decides its other effects
+	bool damage_type_spell = (data->spell_type == SPELL_TYPE_DD || data->spell_type == SPELL_TYPE_DOT);
 	bool was_damage_spell = spell->is_damage_spell;
 	std::vector<int32> targets = spell->GetTargets();
 	int32 rolled = 0;
@@ -2093,22 +2106,47 @@ void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
 		caster->CheckEncounterState((Entity*)target);
 		if(target->IsNPC())
 			((NPC*)target)->AddHate(caster, 5);
-		zone->SendDamagePacket(caster, target, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, hit_result, damage_type, 0, spell->spell->GetName());
+		if(!damage_type_spell)
+			zone->SendDamagePacket(caster, target, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, hit_result, damage_type, 0, spell->spell->GetName());
 
-		if(targets.size() > 1)
-			spell->RemoveTarget(id);
-		else
-			spell->resisted = true;
+		// out of the target list, so no effect reaches it; the damage functions still roll for it
+		spell->RemoveTarget(id);
+		spell->effect_resisted_targets.push_back(id);
 	}
 
 	if(rolled > 0) {
-		spell->hit_rolled = true;
+		spell->effect_rolled = true;
+		spell->rolled_targets = targets;
 		if(spell->GetTargetCount() == 0)
 			spell->resisted = true;
 	}
 
 	// DetermineHit flags every spell it rolls as a damage spell, which hides the cast visual of a root that landed
 	spell->is_damage_spell = was_damage_spell || spell->resisted;
+}
+
+bool SpellProcess::SettleHostileSpellRoll(LuaSpell* spell) {
+	// a target is affected when its damage roll landed or, for a target that took no damage roll (or a spell that
+	// also applies effects), when it did not resist the effects
+	bool applied_effects = !spell->effect_flags.none();
+	std::vector<int32> affected;
+	for (int32 id : spell->rolled_targets) {
+		bool effects_landed = spell->HasTarget(id);
+		auto damage = spell->damage_rolls.find(id);
+		bool landed = (damage == spell->damage_rolls.end()) ? effects_landed : (damage->second || (effects_landed && applied_effects));
+		if(landed)
+			affected.push_back(id);
+	}
+	spell->effect_resisted_targets.clear();
+
+	if(affected.empty()) {
+		spell->resisted = true;
+		return true;
+	}
+
+	spell->resisted = false;
+	spell->SwapTargets(affected);
+	return false;
 }
 
 bool SpellProcess::CastProcessedEntityCommand(EntityCommand* entity_command, Client* client, Spawn* target, bool in_heroic_opp) {
