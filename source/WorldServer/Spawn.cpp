@@ -5090,11 +5090,15 @@ void Spawn::SetLocation(int32 id, bool setUpdateFlags)
 }
 
 int8 Spawn::GetArrowColor(int8 spawn_level){
+	return GetArrowColorForLevels(GetLevel(), spawn_level);
+}
+
+int8 Spawn::GetArrowColorForLevels(sint16 viewer_level, sint16 target_level){
 	int8 color = 0;
-	sint16 diff = spawn_level - GetLevel();
-	if(GetLevel() < 10)
+	sint16 diff = target_level - viewer_level;
+	if(viewer_level < 10)
 		diff *= 3;
-	else if(GetLevel() <= 20)
+	else if(viewer_level <= 20)
 		diff *= 2;
 	if(diff >= 9)
 		color = ARROW_COLOR_RED;

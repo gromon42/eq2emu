@@ -253,7 +253,7 @@ enum RuleType {
 	MasterSkillReduceSpellResist,
 	UseClassicSpellLevel,
 	HostileSpellResistRoll,
-	SpellResistibilityPivot,
+	SpellLandChanceByCon,
 
 	/* ZONE TIMERS */
 	RegenTimer,
