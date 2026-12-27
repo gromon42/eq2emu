@@ -415,7 +415,7 @@ void RuleManager::Init()
 	RULE_INIT(R_Spells, MinistrationPowerReductionSkill, "25"); // divides by integer value to establish how much skill req for higher power reduction
 	RULE_INIT(R_Spells, MasterSkillReduceSpellResist, "25"); // divides by integer value to establish how much skill bonus for reducing spell resistance on target
 	RULE_INIT(R_Spells, UseClassicSpellLevel, "0"); // Uses fractional spell levels (eg. you gain spells inbetween levels).
-	RULE_INIT(R_Spells, HostileSpellResistRoll, "2"); // hit/resist roll per target before a hostile spell's cast() runs, so control and debuff spells can be resisted: 0 = off (only SpellDamage rolls), 1 = spells only, 2 = spells and combat arts
+	RULE_INIT(R_Spells, HostileSpellResistRoll, "2"); // per target roll before a hostile spell's cast() for its effects (roots, mezzes, stuns, fears, debuffs, taunts); damage still rolls on its own, a target that resists is unaffected, the caster pays power and the normal recast: 0 = off (only SpellDamage rolls), 1 = spells only, 2 = spells and combat arts
 	RULE_INIT(R_Spells, SpellLandChanceByCon, "97,95,90,85,78,70,60"); // base % for a hostile spell to land, by the target's con colour seen by the caster: grey, green, blue, white, yellow, orange, red (NPC casters use the same table)
 	
 	RULE_INIT(R_Expansion, GlobalExpansionFlag, "0");

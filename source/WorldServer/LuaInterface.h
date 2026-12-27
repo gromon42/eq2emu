@@ -108,7 +108,13 @@ struct LuaSpell{
 	int8            slot_pos;
 	int32           damage_remaining;
 	bool			resisted;
-	bool			hit_rolled; // hostile spell already rolled hit/resist for its targets before cast() ran
+	// HostileSpellResistRoll: the spell's effects were rolled per target before cast() ran. Targets that resisted
+	// them are out of the target list but still in effect_resisted_targets, so the damage functions (which roll
+	// on their own) can reach them; damage_rolls keeps each target's damage roll (true = landed)
+	bool			effect_rolled;
+	std::vector<int32> rolled_targets;
+	std::vector<int32> effect_resisted_targets;
+	std::map<int32, bool> damage_rolls;
 	bool			has_damaged;
 	bool			is_damage_spell;
 	bool			interrupted;
@@ -195,6 +201,21 @@ struct LuaSpell{
 		removed_targets.push_back(target_id);
 	}
 	
+	// targets a damage function hits: the spell's targets, plus (effects rolled before cast()) the targets that only
+	// resisted the effects, minus the targets whose own damage roll missed
+	std::vector<int32> GetDamageTargets() {
+		std::vector<int32> ret = GetTargets();
+		if(!effect_rolled)
+			return ret;
+
+		ret.insert(ret.end(), effect_resisted_targets.begin(), effect_resisted_targets.end());
+		ret.erase(std::remove_if(ret.begin(), ret.end(), [this](int32 id) {
+			auto itr = damage_rolls.find(id);
+			return itr != damage_rolls.end() && !itr->second;
+		}), ret.end());
+		return ret;
+	}
+
 	void SwapTargets(std::vector<int32>& new_targets) {
 		std::unique_lock lock(targets_mutex);
 		targets.swap(new_targets);
