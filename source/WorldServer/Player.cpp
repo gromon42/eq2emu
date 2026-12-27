@@ -6351,6 +6351,8 @@ void Player::SetPlayerAdventureClass(int8 new_class, bool set_by_gm_command ){
 	GetInfoStruct()->set_class1(classes.GetBaseClass(new_class));
 	GetInfoStruct()->set_class2(classes.GetSecondaryBaseClass(new_class));
 	GetInfoStruct()->set_class3(new_class);
+	if(new_class != old_class && GetClient())
+		AddClassChangeSkills();
 	charsheet_changed = true;
 	if(GetZone())
 		GetZone()->TriggerCharSheetTimer();
@@ -6371,6 +6373,43 @@ void Player::SetPlayerAdventureClass(int8 new_class, bool set_by_gm_command ){
 		}
 		if(playerZoneScript) {
 			lua_interface->RunPlayerScriptWithReturn(playerZoneScript, "on_class_change", args);
+		}
+	}
+}
+
+void Player::AddClassChangeSkills() {
+	PlayerSkillList* player_skills = GetSkills();
+	std::set<int32> known_skills;
+	for (const auto& entry : *player_skills->GetAllSkills())
+		known_skills.insert(entry.first);
+
+	// the new class's starting skills (armour, weapons, mastery skills), as a character created in that class gets them
+	world.SyncCharacterAbilities(GetClient());
+
+	// they arrive at their level 1 values: give them the cap a level-up sets for this level
+	int16 skill_cap = 5 * GetLevel();
+	bool auto_skill_up = rule_manager.GetZoneRule(GetZoneID(), R_Player, AutoSkillUpBaseSkills)->GetBool();
+	for (const auto& entry : *player_skills->GetAllSkills()) {
+		Skill* skill = entry.second;
+		if(!skill || known_skills.count(entry.first))
+			continue;
+
+		switch(skill->skill_type) {
+			case SKILL_TYPE_ARMOR:
+			case SKILL_TYPE_SHIELD:
+			case SKILL_TYPE_CLASS:
+			case SKILL_TYPE_WEAPON:
+				player_skills->SetSkillCap(skill, skill_cap);
+				if(auto_skill_up)
+					player_skills->SetSkill(skill, skill_cap, false);
+				break;
+			case SKILL_TYPE_COMBAT:
+			case SKILL_TYPE_GENERAL:
+			case SKILL_TYPE_SPELLCASTING:
+			case SKILL_TYPE_AVOIDANCE:
+			case SKILL_TYPE_WEAPONRY:
+				player_skills->SetSkillCap(skill, skill_cap);
+				break;
 		}
 	}
 }

@@ -799,6 +799,7 @@ public:
 	void				SetBiography(string new_biography) { biography = new_biography; }
 	string				GetBiography() const { return biography; }
 	void				SetPlayerAdventureClass(int8 new_class, bool set_by_gm_command = false);
+	void				AddClassChangeSkills();
 	void				SetGuild(Guild* new_guild) { guild = new_guild; }
 	Guild*				GetGuild() { return guild; }
 	void				AddSkillBonus(int32 spell_id, int32 skill_id, float value);
