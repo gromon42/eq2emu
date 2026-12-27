@@ -2808,41 +2808,33 @@ void SpellProcess::GetSpellTargetsTrueAOE(LuaSpell* luaspell) {
 				}
 			}
 			int32 ignore_target = 0;
+			// the direct target is always hit, even when the area search finds nothing else
+			Spawn* direct_target = luaspell->initial_target ? luaspell->caster->GetZone()->GetSpawnByID(luaspell->initial_target) : nullptr;
+			if (direct_target && direct_target != luaspell->caster && direct_target->IsEntity() && luaspell->caster->AttackAllowed((Entity*)direct_target)) {
+				AddLuaSpellTarget(luaspell, direct_target->GetID(), false);
+				ignore_target = direct_target->GetID();
+			}
+
 			std::vector<std::pair<int32, float>> spawns = luaspell->caster->GetZone()->GetAttackableSpawnsByDistance(luaspell->caster, luaspell->spell->GetSpellData()->radius);
-			int32 i = 0;
 			for (const auto& pair : spawns) {
-				if (i == 0){
-					Spawn* spawn = luaspell->caster->GetZone()->GetSpawnByID(luaspell->initial_target);
-					if (spawn && luaspell->initial_target && luaspell->caster->GetID() != luaspell->initial_target && luaspell->caster->AttackAllowed((Entity*)spawn)){
-						//this is the "Direct" target and aoe can't be avoided
-						AddLuaSpellTarget(luaspell, luaspell->initial_target, false);
-						ignore_target = luaspell->initial_target;
-					}
-				}
-				
-				i++;
-				
 				if (luaspell->GetTargetCount() >= luaspell->spell->GetSpellData()->max_aoe_targets)
 					break;
-				
+
 				int32 target_id = pair.first;
 				Spawn* spawn = luaspell->caster->GetZone()->GetSpawnByID(target_id);
 				if(!spawn) {
 					LogWrite(SPELL__ERROR, 0, "Spell", "Error: Spell target is NULL!  SpellProcess::ProcessSpell for Spell '%s' target id %u", (luaspell->spell != nullptr) ? luaspell->spell->GetName() : "Unknown", target_id);
-				}
-				//If we have already added this spawn, check the next spawn in the list
-				if (spawn && spawn->GetID() == ignore_target || (spawn->IsEntity() && !luaspell->caster->AttackAllowed((Entity*)spawn))){
 					continue;
 				}
-				if (spawn){
-					//If this spawn is immune to aoe, continue
-					if (((Entity*)spawn)->IsAOEImmune() || ((Entity*)spawn)->IsMezzed())
-						continue;
-					AddLuaSpellTarget(luaspell, spawn->GetID(), false);
-				}
+				//If we have already added this spawn, check the next spawn in the list
+				if (spawn->GetID() == ignore_target || !spawn->IsEntity() || !luaspell->caster->AttackAllowed((Entity*)spawn))
+					continue;
 
-				if (luaspell->GetTargetCount() >= luaspell->spell->GetSpellData()->max_aoe_targets)
-					break;
+				//If this spawn is immune to aoe, continue
+				if (((Entity*)spawn)->IsAOEImmune() || ((Entity*)spawn)->IsMezzed())
+					continue;
+
+				AddLuaSpellTarget(luaspell, spawn->GetID(), false);
 			}
 		}
 	}

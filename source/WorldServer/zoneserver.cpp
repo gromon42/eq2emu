@@ -8180,6 +8180,10 @@ std::vector<int32> ZoneServer::GetGridsByLocation(Spawn* originator, glm::vec3 l
 				}
 			}
 		}
+
+		// a spawn whose placement has no grid id sits in grid 0 until it moves; the map borders never cover it
+		if(std::find(grids_by_radius.begin(), grids_by_radius.end(), 0) == grids_by_radius.end())
+			grids_by_radius.push_back(0);
 	}
 	
 	return grids_by_radius;
@@ -9744,10 +9748,19 @@ void ZoneServer::AddSpawnToGrid(Spawn* spawn, int32 grid_id) {
 	else {
 		MGridMaps.unlock_shared();
 		MGridMaps.lock();
-		GridMap* gm = new GridMap;
-		gm->grid_id = grid_id;
-		gm->spawns.insert(make_pair(spawn->GetID(), spawn));
-		grid_maps.insert(make_pair(grid_id, gm));
+		// another thread may have created this grid between the two locks
+		grids = grid_maps.find(grid_id);
+		if(grids != grid_maps.end()) {
+			grids->second->MSpawns.lock();
+			grids->second->spawns.insert(make_pair(spawn->GetID(), spawn));
+			grids->second->MSpawns.unlock();
+		}
+		else {
+			GridMap* gm = new GridMap;
+			gm->grid_id = grid_id;
+			gm->spawns.insert(make_pair(spawn->GetID(), spawn));
+			grid_maps.insert(make_pair(grid_id, gm));
+		}
 		MGridMaps.unlock();
 		return;
 	}
