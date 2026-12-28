@@ -332,6 +332,9 @@ struct LuaSpell{
 		return true;
 	}
 	
+	// a copied (custom) spell belongs to its LuaSpell and is freed with it
+	~LuaSpell();
+
 	bool SetSpellDataIndex(int idx, const std::string& value, const std::string& value2 = "");
 	
 	bool SetSpellDataIndex(int idx, int value, int value2) {
@@ -595,6 +598,7 @@ public:
 
 	void			AddCustomSpell(LuaSpell* spell);
 	void			RemoveCustomSpell(int32 id);
+	void			RemoveCustomSpell(int32 id, LuaSpell* owner);
 
 	void			FindCustomSpellLock() { MCustomSpell.readlock(); }
 	void			FindCustomSpellUnlock() { MCustomSpell.releasereadlock(); }
