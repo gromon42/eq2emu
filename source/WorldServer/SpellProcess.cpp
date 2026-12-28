@@ -535,8 +535,13 @@ bool SpellProcess::DeleteCasterSpell(LuaSpell* spell, string reason, bool removi
 			}
 			ret = true;
 		}
-		if(lua_interface && !zone_shutting_down)
+		if(lua_interface && !zone_shutting_down) {
 			lua_interface->RemoveSpell(spell, true, SpellScriptTimersHasSpell(spell), reason, removing_all_spells);
+
+			// DeletePendingSpells frees the spell up to 5 s later; out of the active list now, nothing can expire it again
+			// in between (RemoveSpellTimersFromSpawn at a camp or death would run its remove() a second time)
+			active_spells.Remove(spell);
+		}
 
 		// removing the targets above queued them again (RemoveSpellEffect); the spell has none left, so a later
 		// CheckRemoveTargetFromSpell would only delete it a second time as "purged"
@@ -716,7 +721,7 @@ void SpellProcess::SendStartCast(LuaSpell* spell, Client* client){
 }
 
 void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
-	if(client && spell && spell->spell){
+	if(client && spell && spell->spell && !spell->script_cast){
 		if (spell->spell->GetSpellData()->cast_type == SPELL_CAST_TYPE_TOGGLE)
 			UnlockAllSpells(client, spell->spell);
 		else
@@ -1065,7 +1070,7 @@ void SpellProcess::PrintTargets(LuaSpell* spell, std::string stage) {
 	}
 }
 
-void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, Spawn* target, bool lock, bool harvest_spell, LuaSpell* customSpell, int16 custom_cast_time, bool in_heroic_opp)
+void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, Spawn* target, bool lock, bool harvest_spell, LuaSpell* customSpell, int16 custom_cast_time, bool in_heroic_opp, bool script_cast)
 {
 	if((customSpell != 0 || spell != 0) && caster)
 	{
@@ -1109,6 +1114,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		lua_spell->initial_caster_char_id = (caster && caster->IsPlayer()) ? ((Player*)caster)->GetCharacterID() : 0; 
 		lua_spell->spell = spell;
 		lua_spell->is_loaded_recast = false;
+		lua_spell->script_cast = script_cast && caster->IsPlayer();
 
 		int32 target_id = target->GetID();
 		lua_spell->initial_target = target_id;
@@ -1288,7 +1294,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return;
 		}
 
-		if(caster->IsPlayer() && !IsReady(spell, caster))
+		if(caster->IsPlayer() && !lua_spell->script_cast && !IsReady(spell, caster))
 		{
 			LogWrite(SPELL__DEBUG, 1, "Spell", "Queuing spell for %s.", caster->GetName());
 			bool queueSpell = CheckSpellQueue(spell, caster);
@@ -1645,7 +1651,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(caster->IsStealthed() || caster->IsInvis())
 			caster->CancelAllStealth();
 		
-		if(caster && caster->IsEntity() && caster->CheckFizzleSpell(lua_spell))
+		if(!lua_spell->script_cast && caster && caster->IsEntity() && caster->CheckFizzleSpell(lua_spell))
 		{
 			caster->GetZone()->SendCastSpellPacket(0, target ? target : caster, caster);
 			caster->GetZone()->SendInterruptPacket(caster, lua_spell, true);
@@ -1669,11 +1675,12 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return;
 		}
 
-		SendStartCast(lua_spell, client);
+		if(!lua_spell->script_cast) {
+			SendStartCast(lua_spell, client);
+			LockAllSpells(client);
+		}
 
-		LockAllSpells(client);
-
-		if(spell->GetSpellData()->cast_time > 0)
+		if(spell->GetSpellData()->cast_time > 0 && !lua_spell->script_cast)
 		{
 			CastTimer* cast_timer = new CastTimer;
 			cast_timer->entity_command = 0;
@@ -1764,7 +1771,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 	if (spell->spell->GetSpellData()->max_aoe_targets > 0 && spell->GetTargetCount() == 0) {
 		GetSpellTargetsTrueAOE(spell);
 		if (spell->GetTargetCount() == 0) {
-			if(client)
+			if(client && !spell->script_cast)
 			{
 				client->GetPlayer()->UnlockAllSpells(true);
 				SendSpellBookUpdate(client);

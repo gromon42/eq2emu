@@ -2382,6 +2382,7 @@ LuaSpell* LuaInterface::LoadSpellScript(const char* name)  {
 		spell->zone = nullptr;
 		spell->initial_caster_level = 0;
 		spell->is_loaded_recast = false;
+		spell->script_cast = false;
 		
 		MSpells.lock();
 		current_spells[spell->state] = spell;
@@ -2735,6 +2736,7 @@ LuaSpell* LuaInterface::CreateSpellScript(const char* name, lua_State* existStat
 	new_spell->zone = nullptr;
 	new_spell->initial_caster_level = 0;
 	new_spell->is_loaded_recast = false;
+	new_spell->script_cast = false;
 	
 	current_spells[new_spell->state] = new_spell;
 	return new_spell;
