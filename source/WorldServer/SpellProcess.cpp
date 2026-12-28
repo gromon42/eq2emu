@@ -537,6 +537,10 @@ bool SpellProcess::DeleteCasterSpell(LuaSpell* spell, string reason, bool removi
 		}
 		if(lua_interface && !zone_shutting_down)
 			lua_interface->RemoveSpell(spell, true, SpellScriptTimersHasSpell(spell), reason, removing_all_spells);
+
+		// removing the targets above queued them again (RemoveSpellEffect); the spell has none left, so a later
+		// CheckRemoveTargetFromSpell would only delete it a second time as "purged"
+		ClearRemoveTargets(spell);
 	}
 	
 	if(shared_lock_spell && !removing_all_spells) {
@@ -1926,10 +1930,15 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 			}
 			else{
 				if(effect && effect->spell != spell) {
-					if(effect->spell->zone)
-						effect->spell->zone->GetSpellProcess()->RemoveSpellScriptTimerBySpell(effect->spell);
-					
-					DeleteActiveSpell(effect->spell, true);
+					// effect points into the target's effect array, which RemoveSpellEffect shifts
+					LuaSpell* old_spell = effect->spell;
+					if(old_spell->zone)
+						old_spell->zone->GetSpellProcess()->RemoveSpellScriptTimerBySpell(old_spell);
+
+					// off this target first, so AddSpellEffect below finds no old effect to queue for removal
+					((Entity*)target)->RemoveSpellEffect(old_spell);
+					((Entity*)target)->RemoveDetrimentalSpell(old_spell);
+					DeleteActiveSpell(old_spell, true);
 				}
 				if (firstTarget) {
 					spell->caster->AddMaintainedSpell(spell);
@@ -2990,6 +2999,19 @@ void SpellProcess::RemoveTargetFromSpell(LuaSpell* spell, Spawn* target, bool re
 	MRemoveTargetList.releasewritelock(__FUNCTION__, __LINE__);
 }
 
+void SpellProcess::ClearRemoveTargets(LuaSpell* spell){
+	if (!spell)
+		return;
+
+	MRemoveTargetList.writelock(__FUNCTION__, __LINE__);
+	auto it = remove_target_list.find(spell);
+	if (it != remove_target_list.end()) {
+		safe_delete(it->second);
+		remove_target_list.erase(it);
+	}
+	MRemoveTargetList.releasewritelock(__FUNCTION__, __LINE__);
+}
+
 void SpellProcess::CheckRemoveTargetFromSpell(LuaSpell* spell, bool allow_delete, bool removing_all_spells){
 	if (!spell)
 		return;
@@ -3372,6 +3394,8 @@ void SpellProcess::DeleteActiveSpell(LuaSpell* spell, bool skipRemoveCurrent) {
 		lua_interface->RemoveCurrentSpell(spell->state, spell, true);
 		lua_interface->DeletePendingSpell(spell);
 	}
+	// RemoveSpawnFromSpell above queued its targets for removal; the spell leaves the list that would process them
+	ClearRemoveTargets(spell);
 	active_spells.Remove(spell, true, 10000);
 }
 

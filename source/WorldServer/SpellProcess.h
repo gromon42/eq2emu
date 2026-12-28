@@ -380,6 +380,9 @@ public:
 
 	void RemoveTargetFromSpell(LuaSpell* spell, Spawn* target, bool remove_caster = false);
 	void CheckRemoveTargetFromSpell(LuaSpell* spell, bool allow_delete = true, bool removing_all_spells = false);
+	// drops the targets queued by RemoveTargetFromSpell for a spell that is being deleted: the entry is keyed by the
+	// LuaSpell pointer and would otherwise purge the next spell allocated at the same address
+	void ClearRemoveTargets(LuaSpell* spell);
 	void RemoveTargetList(LuaSpell* spell);
 	
 	/// <summary>Adds a solo HO to the SpellProcess</summary>
