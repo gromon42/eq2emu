@@ -3810,7 +3810,10 @@ void ZoneServer::RemoveClient(Client* client)
 		LogWrite(ZONE__INFO, 0, "Zone", "Scheduling client '%s' for removal.", client->GetPlayer()->GetName());
 		database.ToggleCharacterOnline(client, 0);
 		
+		// the remove() functions of the player's spells run inside RemoveSpawn and must not start new casts by it
+		client->SetLeavingZone(true);
 		RemoveSpawn(client->GetPlayer(), false, true, true, true, true);
+		client->SetLeavingZone(false);
 		
 		int32 DisconnectClientTimer = rule_manager.GetGlobalRule(R_World, RemoveDisconnectedClientsTimer)->GetInt32();
 		

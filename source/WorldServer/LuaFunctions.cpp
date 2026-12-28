@@ -1736,6 +1736,16 @@ int EQ2Emu_lua_GetZone(lua_State* state) {
 	return 0;
 }
 
+// a player whose client is gone or leaving the zone (camp, quit, zoning): the remove() functions of its spells
+// still run while the player is removed, and a cast started there would finish after the client is gone
+static bool CasterIsLeaving(Spawn* caster) {
+	if(!caster || !caster->IsPlayer())
+		return false;
+
+	Client* client = ((Player*)caster)->GetClient();
+	return !client || caster->IsDeletedSpawn() || client->IsLeavingZone();
+}
+
 // HostileSpellResistRoll: a target that resisted a hostile spell's effects gets none of them, through the spell's
 // targets or named explicitly
 static bool EffectResistedBy(LuaSpell* luaspell, Spawn* target) {
@@ -1909,6 +1919,9 @@ int EQ2Emu_lua_CastSpell(lua_State* state) {
 
 	if (!caster)
 		caster = target;
+
+	if (CasterIsLeaving(caster))
+		return 0;
 
 	target->GetZone()->ProcessSpell(master_spell_list.GetSpell(spell_id, spell_tier), (Entity*)caster, (Entity*)target, true, false, NULL, custom_cast_time);
 	return 0;
@@ -12820,6 +12833,13 @@ int EQ2Emu_lua_CastCustomSpell(lua_State* state) {
 
 	if (caster && !caster->IsEntity()) {
 		lua_interface->LogError("%s: LUA CastSpell command error: caster (%s) is not an entity", lua_interface->GetScriptName(state), caster->GetName());
+		return 0;
+	}
+
+	if (CasterIsLeaving(caster)) {
+		// a spell from GetSpell() that was never cast: nothing else will free it
+		if (!spell->caster)
+			lua_interface->ReleaseUnusedSpell(spell);
 		return 0;
 	}
 
