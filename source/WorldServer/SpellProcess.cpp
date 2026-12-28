@@ -229,8 +229,16 @@ void SpellProcess::Process(){
 				}
 				if (cast_timer->delete_timer) {
 					safe_delete(cast_timer->timer);
-					if(cast_timer->spell && !cast_timer->spell->has_proc) {
-						lua_interface->RemoveCurrentSpell(cast_timer->spell->state, cast_timer->spell, true, false, false);
+					LuaSpell* cast_spell = cast_timer->spell;
+					if(cast_spell && !cast_spell->has_proc) {
+						// a spell that leaves nothing behind (no duration or effect, no script timer) gives its Lua state
+						// back, as an instant cast does; otherwise each such cast kept a state for good and the next
+						// cast of the script loaded a new one
+						SpellData* data = cast_spell->spell ? cast_spell->spell->GetSpellData() : nullptr;
+						bool keeps_state = !data || data->duration1 > 0 || data->duration_until_cancel ||
+										   cast_spell->spell->GetSpellDuration() > 0 || data->spell_book_type == SPELL_BOOK_TYPE_NOT_SHOWN ||
+										   SpellScriptTimersHasSpell(cast_spell);
+						lua_interface->RemoveCurrentSpell(cast_spell->state, cast_spell, true, false, !keeps_state);
 					}
 					cast_timers.Remove(cast_timer, true);
 				}
@@ -2318,6 +2326,9 @@ void SpellProcess::DropCastTimersOf(Spawn* spawn) {
 	while(itr.Next()){
 		CastTimer* cast_timer = itr->value;
 		if(cast_timer && cast_timer->spell && cast_timer->spell->caster == spawn){
+			// the cast never ran (cast() comes when the timer ends), so nothing else uses its Lua state; the LuaSpell
+			// itself stays, an interrupt still reads it
+			lua_interface->RemoveCurrentSpell(cast_timer->spell->state, cast_timer->spell, true, false, true);
 			cast_timer->spell->caster = 0;
 			cast_timer->delete_timer = true;
 			cast_timer->spell = nullptr;
