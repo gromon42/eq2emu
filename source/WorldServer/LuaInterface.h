@@ -133,6 +133,9 @@ struct LuaSpell{
 	ZoneServer*		zone;
 	int16			initial_caster_level;
 	bool			is_loaded_recast;
+	// cast by a spell script with a player as caster (FrozenManacles.lua remove() casting Ensnare): a side effect
+	// of that spell, so it goes off at once and leaves the player's own cast, queue, hotbar and recasts alone
+	bool			script_cast;
 	
 	std::unordered_set<std::string> modified_fields; 
 	mutable std::shared_mutex spell_modify_mutex;

@@ -1746,6 +1746,11 @@ static bool CasterIsLeaving(Spawn* caster) {
 	return !client || caster->IsDeletedSpawn() || client->IsLeavingZone();
 }
 
+// the calling script is a spell's (cast, tick, remove, ...): what it casts is a side effect of that spell
+static bool CalledFromSpellScript(lua_State* state) {
+	return lua_interface->GetCurrentSpell(state) != nullptr;
+}
+
 // HostileSpellResistRoll: a target that resisted a hostile spell's effects gets none of them, through the spell's
 // targets or named explicitly
 static bool EffectResistedBy(LuaSpell* luaspell, Spawn* target) {
@@ -1923,7 +1928,8 @@ int EQ2Emu_lua_CastSpell(lua_State* state) {
 	if (CasterIsLeaving(caster))
 		return 0;
 
-	target->GetZone()->ProcessSpell(master_spell_list.GetSpell(spell_id, spell_tier), (Entity*)caster, (Entity*)target, true, false, NULL, custom_cast_time);
+	bool script_cast = CalledFromSpellScript(state);
+	target->GetZone()->ProcessSpell(master_spell_list.GetSpell(spell_id, spell_tier), (Entity*)caster, (Entity*)target, true, false, NULL, custom_cast_time, false, script_cast);
 	return 0;
 }
 
@@ -12843,7 +12849,8 @@ int EQ2Emu_lua_CastCustomSpell(lua_State* state) {
 		return 0;
 	}
 
-	target->GetZone()->ProcessSpell(NULL, (Entity*)caster, (Entity*)target, true, false, spell, 0);
+	bool script_cast = CalledFromSpellScript(state);
+	target->GetZone()->ProcessSpell(NULL, (Entity*)caster, (Entity*)target, true, false, spell, 0, false, script_cast);
 	return 0;
 }
 
