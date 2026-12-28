@@ -378,6 +378,7 @@ void World::Web_worldhandle_reloadcommand(const http::request<http::string_body>
 		}
 
 		world.RemoveReloadingSubSystem("LuaSystem");
+		MasterSpellList::TrimFreedMemory();
 
 		break;
 	}

@@ -296,9 +296,10 @@ void LuaInterface::DestroySpells() {
 	MSpells.lock();
 	MSpellDelete.lock();
 	MSpellScripts.writelock(__FUNCTION__, __LINE__);
-	// only called while the world shuts down: the LuaSpell objects are left to the process exit, because
-	// pending deletes, timers and the effects of spawns already deleted can still hold them; each Lua
-	// state is closed once
+	// at shutdown and on reload 63, after every zone's spell process is gone. Each Lua state is closed once.
+	// The LuaSpell objects still in the slots are not freed: a slot can point at one the active spell list
+	// already freed (DeleteActiveSpell with skipRemoveCurrent, then the cast timer keeps the slot), and
+	// pending deletes can still hold others. What stays is one LuaSpell per cast that never gave its slot back.
 	std::set<lua_State*> states;
 	map<string, map<lua_State*, LuaSpell*> >::iterator spell_script_itr;
 	for(spell_script_itr = spell_scripts.begin(); spell_script_itr != spell_scripts.end(); spell_script_itr++) {

@@ -24,6 +24,9 @@
 #include "Traits/Traits.h"
 #include "AltAdvancement/AltAdvancement.h"
 #include <cmath>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include "LuaInterface.h"
 #include "Rules/Rules.h"
 
@@ -2227,6 +2230,9 @@ void MasterSpellList::DestroySpells(){
 	for(int i=0;i<MAX_CLASSES;i++) {
 		class_spell_list[i].clear();
 	}
+	// both point at the spells just freed; a spell renamed or no longer active would stay in them
+	spell_name_map.clear();
+	spell_soecrc_map.clear();
 	MMasterSpellList.unlock();
 }
 void MasterSpellList::AddSpell(int32 id, int8 tier, Spell* spell){
@@ -2435,6 +2441,15 @@ void MasterSpellList::Reload(){
 	database.LoadSpells();
 	database.LoadSpellErrors();
 	database.LoadTraits();
+	TrimFreedMemory();
+}
+
+void MasterSpellList::TrimFreedMemory() {
+#ifdef __GLIBC__
+	// a reload frees thousands of small blocks (spells, Lua states) that malloc would otherwise keep, and it runs
+	// on a web or client thread whose arena is not the one that allocated them
+	malloc_trim(0);
+#endif
 }
 
 int16 MasterSpellList::GetSpellErrorValue(int16 version, int8 error_index) {

@@ -4808,12 +4808,14 @@ int32 WorldDatabase::LoadSpellScriptData() {
 	Query query;
 	MYSQL_ROW row;
 	int32 count;
-	MYSQL_RES* result = query.RunQuery2(Q_SELECT, "SELECT `lua_script` FROM `spells`"); //  WHERE is_active = 1
+	// one Lua state per script file (2,979 files for 10,824 spells), and a free state already in the pool is
+	// reused: a second call (reload 63 makes two, /reload spells keeps the old pool) loads nothing more
+	MYSQL_RES* result = query.RunQuery2(Q_SELECT, "SELECT DISTINCT `lua_script` FROM `spells` WHERE `lua_script` <> ''"); //  WHERE is_active = 1
 
 	while (result && (row = mysql_fetch_row(result))) {
 		if (row[0] && strlen(row[0]) > 0) {
 			LuaSpell* testSpell = nullptr;
-			if ((testSpell = lua_interface->GetSpell(row[0], false)) != nullptr) {
+			if ((testSpell = lua_interface->GetSpell(row[0], true)) != nullptr) {
 				LogWrite(SPELL__DEBUG, 5, "Spells", "SpellScript: %s loaded.", row[0]);
 				// make the lua_state available to the queue, this isn't a real Spell just a test load
 				lua_interface->RemoveCurrentSpell(testSpell->state, testSpell);
@@ -4822,7 +4824,7 @@ int32 WorldDatabase::LoadSpellScriptData() {
 		}
 	}
 
-	count = mysql_num_rows(result);
+	count = result ? mysql_num_rows(result) : 0;
 	LogWrite(SPELL__DEBUG, 0, "Spells", "\tLoaded %i SpellScript%s", count, count == 1 ? "" : "s");
 
 	return count;
