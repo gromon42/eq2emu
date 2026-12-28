@@ -311,6 +311,9 @@ void LuaInterface::DestroySpells() {
 				states.insert(inner_itr->first);
 		}
 	}
+	for(lua_State* state : retired_spell_states)
+		states.insert(state);
+	retired_spell_states.clear();
 	for(lua_State* state : states)
 		lua_close(state);
 	current_spells.clear();
@@ -2346,6 +2349,60 @@ void LuaInterface::SetSpellValue(lua_State* state, LuaSpell* spell) {
 	spell_wrapper->spell = spell;
 	AddUserDataPtr(spell_wrapper, spell);
 	lua_pushlightuserdata(state, spell_wrapper);
+}
+
+int32 LuaInterface::ReloadSpellScripts(const char* only_script, int32* failed) {
+	vector<string> names;
+	if(only_script && only_script[0]) {
+		string name(only_script);
+		if (name.find(".lua") == string::npos)
+			name.append(".lua");
+		names.push_back(name);
+	}
+	else {
+		MSpellScripts.writelock(__FUNCTION__, __LINE__);
+		map<string, map<lua_State*, LuaSpell*> >::iterator itr;
+		for(itr = spell_scripts.begin(); itr != spell_scripts.end(); itr++)
+			names.push_back(itr->first);
+		MSpellScripts.releasewritelock(__FUNCTION__, __LINE__);
+	}
+
+	int32 reloaded = 0;
+	int32 not_loaded = 0;
+	for(const string& name : names) {
+		// loaded before the old states go, so a script with an error leaves the working version in place
+		lua_State* state = LoadLuaFile(name.c_str());
+		if(!state) {
+			not_loaded++;
+			continue;
+		}
+
+		MSpellScripts.writelock(__FUNCTION__, __LINE__);
+		Mutex* mutex = GetSpellScriptMutex(name.c_str());
+		mutex->writelock(__FUNCTION__, __LINE__);
+
+		// a LuaSpell on a retired state no longer finds its slot when it is released, so that state is never
+		// handed out again
+		map<lua_State*, LuaSpell*>& pool = spell_scripts[name];
+		map<lua_State*, LuaSpell*>::iterator slot_itr;
+		for(slot_itr = pool.begin(); slot_itr != pool.end(); slot_itr++)
+			retired_spell_states.push_back(slot_itr->first);
+		pool.clear();
+		pool[state] = nullptr;
+
+		mutex->releasewritelock(__FUNCTION__, __LINE__);
+		MSpellScripts.releasewritelock(__FUNCTION__, __LINE__);
+		reloaded++;
+	}
+
+	{
+		std::lock_guard<std::mutex> lock(MSpellDamageScripts);
+		spell_scripts_dealing_damage.clear();
+	}
+
+	if(failed)
+		*failed = not_loaded;
+	return reloaded;
 }
 
 LuaSpell* LuaInterface::LoadSpellScript(const char* name)  {
