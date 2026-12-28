@@ -418,6 +418,8 @@ public:
 	Spell* GetSpellByName(const char* name);
 	Spell* GetSpellByCRC(int32 spell_crc);
 	void Reload();
+	// hands memory freed by a reload back to the system
+	static void TrimFreedMemory();
 	EQ2Packet* GetSpellPacket(int32 id, int8 tier, Client* client = 0, bool display = false, int8 packet_type = 0);
 	EQ2Packet* GetAASpellPacket(int32 id, int8 group, Client* client, bool display, int8 packet_type);
 	EQ2Packet* GetSpecialSpellPacket(int32 id, int8 tier, Client* client = 0, bool display = false, int8 packet_type = 0);

@@ -3183,8 +3183,9 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 			}
 
 			world.RemoveReloadingSubSystem("LuaSystem");
+			MasterSpellList::TrimFreedMemory();
 
-			client->Message(CHANNEL_COLOR_YELLOW, "Successfully loaded %u spell(s), %u quest(s).", spell_count, quest_count);
+			client->Message(CHANNEL_COLOR_YELLOW, "Successfully loaded %u spell script(s), %u quest(s).", spell_count, quest_count);
 			break;
 									 }
 		case COMMAND_DECLINE_QUEST:{
