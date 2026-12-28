@@ -2235,18 +2235,7 @@ void SpellProcess::RemoveSpellTimersFromSpawn(Spawn* spawn, bool remove_all, boo
 		MSpellProcess.lock_shared();
 
 	int32 i = 0;
-	if(cast_timers.size() > 0){		
-		CastTimer* cast_timer = 0;
-		MutexList<CastTimer*>::iterator itr = cast_timers.begin();
-		while(itr.Next()){
-			 cast_timer = itr->value;
-			 if(cast_timer && cast_timer->spell && cast_timer->spell->caster == spawn){
-				cast_timer->spell->caster = 0;
-				cast_timer->delete_timer = true;
-				cast_timer->spell = nullptr;
-			 }
-		}
-	}
+	DropCastTimersOf(spawn);
 	if(remove_all){				
 		LuaSpell* spell = 0;
 		MutexList<LuaSpell*>::iterator itr = active_spells.begin();
@@ -2291,6 +2280,10 @@ void SpellProcess::RemoveSpellTimersFromSpawn(Spawn* spawn, bool remove_all, boo
 				}
 			}
 		}
+		// the remove() functions run above can start a cast by the spawn that is leaving (FrozenManacles.lua
+		// casts Ensnare); it would finish after the spawn and its client are gone
+		DropCastTimersOf(spawn);
+
 		if(spell_que.size() > 0 && spawn->IsEntity()){
 			spell_que.erase((Entity*)spawn);
 		}
@@ -2308,6 +2301,21 @@ void SpellProcess::RemoveSpellTimersFromSpawn(Spawn* spawn, bool remove_all, boo
 	
 	if(lock_spell_process)
 		MSpellProcess.unlock_shared();
+}
+
+void SpellProcess::DropCastTimersOf(Spawn* spawn) {
+	if(cast_timers.size() == 0)
+		return;
+
+	MutexList<CastTimer*>::iterator itr = cast_timers.begin();
+	while(itr.Next()){
+		CastTimer* cast_timer = itr->value;
+		if(cast_timer && cast_timer->spell && cast_timer->spell->caster == spawn){
+			cast_timer->spell->caster = 0;
+			cast_timer->delete_timer = true;
+			cast_timer->spell = nullptr;
+		}
+	}
 }
 
 void SpellProcess::GetSpellTargets(LuaSpell* luaspell) 

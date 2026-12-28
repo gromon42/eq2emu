@@ -164,6 +164,7 @@ Client::Client(EQStream* ieqs) : underworld_cooldown_timer(5000), zone_enter_tim
 	camp_timer = 0;
 	linkdead_timer = 0;
 	client_zoning = false;
+	leaving_zone = false;
 	client_zoning_details_set = false;
 	zoning_id = 0;
 	zoning_x = 0;
@@ -5164,7 +5165,9 @@ void Client::Zone(ZoneChangeDetails* new_zone, ZoneServer* opt_zone, bool set_co
 	((Entity*)player)->DismissAllPets();
 
 	LogWrite(CCLIENT__DEBUG, 0, "Client", "%s: Removing player from current zone...", __FUNCTION__);
+	SetLeavingZone(true);
 	GetCurrentZone()->RemoveSpawn(player, false, true, true, true, !is_spell);
+	SetLeavingZone(false);
 
 	GetPlayer()->DeleteSpellEffects();
 

@@ -255,6 +255,9 @@ public:
 	bool	IsReadyForSpawns() { return ready_for_spawns; }
 	bool	IsReadyForUpdates() { return ready_for_updates; }
 	bool	IsZoning() { return client_zoning; }
+	/// <summary>True while the zone removes this client's player (camp, quit, linkdead or zoning)</summary>
+	bool	IsLeavingZone() { return leaving_zone; }
+	void	SetLeavingZone(bool val) { leaving_zone = val; }
 	void	SetReadyForUpdates();
 	void	SetReadyForSpawns(bool val);
 	void	QueuePacket(EQ2Packet* app, bool attemptedCombine = false);
@@ -830,6 +833,7 @@ private:
 	bool	seencharsel;
 	std::atomic<bool> connected_to_zone;
 	std::atomic<bool> client_zoning;
+	std::atomic<bool> leaving_zone;
 	std::atomic<bool> client_zoning_details_set;
 	ZoneChangeDetails zoning_details;
 	int32	zoning_id;
