@@ -23,6 +23,7 @@
 #include "../WorldDatabase.h"
 #include "../LoginServer.h"
 #include "../LuaInterface.h"
+#include "../../common/Log.h"
 #include "../Guilds/Guild.h"
 #include "../Broker/BrokerManager.h"
 #include "../Chat/Chat.h"
@@ -333,6 +334,18 @@ void World::Web_worldhandle_reloadcommand(const http::request<http::string_body>
 		break;
 	}
 	case COMMAND_RELOADLUASYSTEM: {
+		if (sub_command == 1) {
+			// spell scripts only (all, or the one named in "lua_script"): spells, buffs and pets stay as they are
+			std::string script = json_tree.get<std::string>("lua_script", std::string());
+			int32 failed = 0;
+			int32 reloaded = lua_interface ? lua_interface->ReloadSpellScripts(script.c_str(), &failed) : 0;
+			LogWrite(LUA__INFO, 0, "LUA", "Reloaded %u spell script(s), %u did not load", reloaded, failed);
+			pt.put("reloaded", reloaded);
+			pt.put("failed", failed);
+			if (reloaded == 0 || failed > 0)
+				success = 0;
+			break;
+		}
 
 		world.SetReloadingSubsystem("LuaSystem");
 

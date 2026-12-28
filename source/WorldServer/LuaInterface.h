@@ -564,6 +564,10 @@ public:
 	bool			CallRegionScript(lua_State* state, int8 num_parameters, int32* returnValue);
 	void			ResetFunctionStack(lua_State* state);
 	void			DestroySpells();
+	// loads spell scripts again (one, or every script in the pool) for the casts that start from now on. Casts
+	// already running finish on their old Lua state, which is kept until DestroySpells (reload 63 or shutdown).
+	// A script that no longer loads keeps its old version and counts in failed. Returns the scripts reloaded.
+	int32			ReloadSpellScripts(const char* only_script, int32* failed);
 	void			DestroySpawnScripts();
 	void			DestroyItemScripts();
 	void			DestroyQuests(bool reload = false);
@@ -632,6 +636,8 @@ private:
 	map<string, map<lua_State*, bool> > player_scripts;
 	map<string, map<lua_State*, bool> > region_scripts;
 	map<string, map<lua_State*, LuaSpell*> > spell_scripts;
+	// states taken out of spell_scripts by ReloadSpellScripts; a cast still running may use one (MSpellScripts)
+	vector<lua_State*> retired_spell_states;
 	std::map<std::string, bool> spell_scripts_dealing_damage;
 	std::mutex MSpellDamageScripts;
 

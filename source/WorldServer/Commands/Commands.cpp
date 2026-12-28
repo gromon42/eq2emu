@@ -1905,6 +1905,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "/reload structs");
 		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "/reload items");
 		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "/reload luasystem");
+		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "/reload luasystem spells [script]");
 		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "/reload spawnscripts");
 		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "/reload spells");
 		client->SimpleMessage(CHANNEL_COLOR_YELLOW, "/reload spells npc");
@@ -3133,6 +3134,15 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 			break;
 										}
 		case COMMAND_RELOADLUASYSTEM:{
+			if (sep && sep->arg[0] && strcmp(sep->arg[0], "spells") == 0) {
+				// spell scripts only (all, or the one named): spells, buffs and pets stay as they are
+				int32 failed = 0;
+				const char* script = (sep->arg[1] && sep->arg[1][0]) ? sep->arg[1] : nullptr;
+				int32 reloaded = lua_interface ? lua_interface->ReloadSpellScripts(script, &failed) : 0;
+				client->Message(CHANNEL_COLOR_YELLOW, "Reloaded %u spell script(s); %u did not load and keep their old version.", reloaded, failed);
+				break;
+			}
+
 			client->SimpleMessage(CHANNEL_COLOR_YELLOW, "Attempting to reload entire LUA system....");
 
 			world.SetReloadingSubsystem("LuaSystem");
