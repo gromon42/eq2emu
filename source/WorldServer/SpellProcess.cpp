@@ -1819,7 +1819,8 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 	
 	// effects rolled before cast() (HostileSpellResistRoll): a spell that deals damage still runs cast() when every
 	// target resisted its effects, its damage rolls on its own; a control or debuff spell without damage does not
-	if (!spell->resisted || (spell->effect_rolled && SpellDealsDamage(spell)))
+	bool runs_cast = !spell->resisted || (spell->effect_rolled && SpellDealsDamage(spell));
+	if (runs_cast)
 		processedSpell = ProcessSpell(spell, true, 0, 0, allTargets);
 
 	// resisted by every target: power and the normal recast are spent and the heroic opportunity is credited,
@@ -1828,8 +1829,10 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 	if (spell->effect_rolled && (processedSpell || spell->resisted))
 		roll_resisted = SettleHostileSpellRoll(spell);
 
+	// when the roll kept cast() from running, no timer or proc uses the spell's Lua state, so it is given back
+	// now: the callers go on as for a cast that landed and would keep it forever
 	if(spell->resisted && spell->spell->GetSpellData()->duration1) {
-		DeleteActiveSpell(spell, true);
+		DeleteActiveSpell(spell, runs_cast);
 	}
 	if(roll_resisted) {
 		std::vector<int32> rolled_targets = spell->rolled_targets;
@@ -3316,11 +3319,7 @@ void SpellProcess::DeleteSpell(LuaSpell* spell)
 {
 	RemoveSpellFromQueue(spell->spell, spell->caster);
 	
-	if (spell->spell->IsCopiedSpell())
-	{
-		lua_interface->RemoveCustomSpell(spell->spell->GetSpellID());
-		safe_delete(spell->spell);
-	}
+	// a copied spell is freed with the LuaSpell (~LuaSpell), which DeleteActiveSpell keeps for a while
 	for (int32 id : spell->GetTargets()) {
 		Spawn* target = spell->zone->GetSpawnByID(id);
 		if (!target || !target->IsEntity())

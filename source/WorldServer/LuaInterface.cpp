@@ -40,6 +40,7 @@
 
 extern WorldDatabase database;
 extern ZoneList zone_list;
+extern LuaInterface* lua_interface;
 
 
 const std::unordered_map<std::string, std::pair<SpellFieldType, SpellFieldGetter>> SpellDataFieldAccessors = {
@@ -1957,9 +1958,11 @@ void LuaInterface::DeletePendingSpells(bool all, ZoneServer* zone) {
 				}
 			}
 			
-			if (spell->spell->IsCopiedSpell())
+			// the LuaSpell stays in the active spell list for a while after DeleteActiveSpell and can be queued here
+			// again, so its copied spell is freed with it (~LuaSpell); at shutdown nothing deletes it later
+			if (all && spell->spell && spell->spell->IsCopiedSpell())
 			{
-				RemoveCustomSpell(spell->spell->GetSpellID());
+				RemoveCustomSpell(spell->spell->GetSpellID(), spell);
 				safe_delete(spell->spell);
 			}
 		}
@@ -3158,6 +3161,19 @@ void LuaInterface::RemoveCustomSpell(int32 id)
 	MCustomSpell.releasewritelock();
 }
 
+// copies of one spell share its id: only the entry that still points at owner is removed
+void LuaInterface::RemoveCustomSpell(int32 id, LuaSpell* owner)
+{
+	MCustomSpell.writelock();
+	map<int32, LuaSpell*>::iterator itr = custom_spells.find(id);
+	if (itr != custom_spells.end() && itr->second == owner)
+	{
+		custom_spells.erase(itr);
+		custom_free_spell_ids.push_front(id);
+	}
+	MCustomSpell.releasewritelock();
+}
+
 // prior to calling FindCustomSpell you should call FindCustomSpellLock and after FindCustomSpellUnlock
 LuaSpell* LuaInterface::FindCustomSpell(int32 id)
 {
@@ -3308,6 +3324,15 @@ LUASpellWrapper::LUASpellWrapper() {
 
 bool LUASpellWrapper::IsSpell() {
 	return true;
+}
+
+LuaSpell::~LuaSpell() {
+	if (!spell || !spell->IsCopiedSpell())
+		return;
+
+	if (lua_interface)
+		lua_interface->RemoveCustomSpell(spell->GetSpellID(), this);
+	safe_delete(spell);
 }
 
 bool LuaSpell::SetSpellDataIndex(int idx, const std::string& value, const std::string& value2) {
