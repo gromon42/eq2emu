@@ -304,7 +304,10 @@ enum RuleType {
 	DiscordWebhookURL,
 	DiscordBotToken,
 	DiscordChannel,
-	DiscordListenChan
+	DiscordListenChan,
+
+	/* added last: objects built before it keep their values */
+	SpellInfoRefresh
 };
 
 class Rule {

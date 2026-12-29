@@ -3423,12 +3423,19 @@ void Client::HandleExamineInfoRequest(EQApplicationPacket* app) {
 			if (!spell->IsCopiedSpell())
 				SetSentSpell(spell->GetSpellID(), spell->GetSpellTier());
 
+			if (version <= 561)
+				LogWrite(CCLIENT__DEBUG, 0, "SpellExamine", "%s: %s (%u tier %u), display %u, first request: full details", GetPlayer()->GetName(), spell->GetName(), id, tier, display);
+
 			EQ2Packet* app = spell->SerializeSpell(this, display, trait_display);
 			//DumpPacket(app);
 			QueuePacket(app);
 		}
 		else if (spell && GetVersion() <= 561 && CountSentSpell(spell->GetSpellID(), spell->GetSpellTier())) {
-			EQ2Packet* app = spell->SerializeSpell(this, display, trait_display, GetVersion() <= 561 ? true : false);
+			// a repeat request gets the same full details as the first one: the old answer passed `true` as the
+			// packet type, which made it a WS_ExamineEffectInfo the client cannot show as a spell tooltip
+			LogWrite(CCLIENT__DEBUG, 0, "SpellExamine", "%s: %s (%u tier %u), display %u, repeat request: full details again", GetPlayer()->GetName(), spell->GetName(), id, tier, display);
+
+			EQ2Packet* app = spell->SerializeSpell(this, display, trait_display);
 			//DumpPacket(app);
 			QueuePacket(app);
 		}
@@ -13444,20 +13451,22 @@ void Client::RefreshSpellInfo() {
 	// stay old after a stat change unless they are sent again. Send each knowledge book spell whose details changed
 	// since the last call. The first call after zone-in only records them: the client has them at those values
 	// (or asks for them), and a spell learned later is recorded the same way.
-	// Clients up to 561 take a spell's full details only once and partial ones after that
-	// (HandleExamineInfoRequest); a second full packet makes the 546 client stop showing that spell's
-	// tooltip until it logs in again, so nothing is sent to them.
-	if (GetVersion() <= 561)
+	// Clients up to 561 take the partial packet (costs, times, effect lines) for a spell they already have;
+	// R_Spells SpellInfoRefresh: 0 = send nothing, 1 = partial packets to clients up to 561, 2 = full packets.
+	int32 mode = rule_manager.GetGlobalRule(R_Spells, SpellInfoRefresh)->GetInt32();
+	if (mode == 0)
 		return;
 
+	bool partial = GetVersion() <= 561 && mode == 1;
 	vector<pair<int32, int8>> book = GetPlayer()->GetAdventureSpellBookTiers();
 	int32 sent = 0;
+	string names;
 	for (const auto& entry : book) {
 		Spell* spell = master_spell_list.GetSpell(entry.first, entry.second);
 		if (!spell)
 			continue;
 
-		EQ2Packet* app = spell->SerializeSpell(this, false, false);
+		EQ2Packet* app = spell->SerializeSpell(this, false, false, 0, 0, nullptr, partial);
 		if (!app)
 			continue;
 
@@ -13472,9 +13481,13 @@ void Client::RefreshSpellInfo() {
 		itr->second = hash;
 		QueuePacket(app);
 		sent++;
+		if (sent <= 5) {
+			names += names.empty() ? "" : ", ";
+			names += spell->GetName();
+		}
 	}
 	if (sent > 0)
-		LogWrite(CCLIENT__DEBUG, 0, "Client", "%s: sent the details of %u spells again after a stat change", GetPlayer()->GetName(), sent);
+		LogWrite(CCLIENT__INFO, 0, "SpellExamine", "%s: sent the %s details of %u spells again after a stat change (%s%s)", GetPlayer()->GetName(), partial ? "partial" : "full", sent, names.c_str(), sent > 5 ? ", ..." : "");
 }
 
 void Client::UpdateSentSpellList() {
