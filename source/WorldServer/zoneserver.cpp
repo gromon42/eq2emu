@@ -989,7 +989,7 @@ bool ZoneServer::CheckNPCAttacks(NPC* npc, Spawn* victim, Client* client){
 		int8 arrow = 0;
 		if (client->IsReadyForUpdates() && npc->CanSeeInvis(client->GetPlayer()) && client->GetPlayer()->GetFactions()->ShouldAttack(npc->GetFactionID()) && npc->AttackAllowed((Entity*)victim, false)) {
 			if (!npc->EngagedInCombat()) {
-				if(client->GetPlayer()->GetArrowColor(npc->GetLevel()) != ARROW_COLOR_GRAY) {
+				if(client->GetPlayer()->GetConColor(npc) != ARROW_COLOR_GRAY) {
 					AggroVictim(npc, victim, client);
 				}
 				else if(npc->IsScaredByStrongPlayers() &&
@@ -2996,7 +2996,7 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 					player = (Player*)owner;
 			}
 			if(player) {
-				int8 difficulty = player->GetArrowColor(npc->GetLevel());
+				int8 difficulty = player->GetConColor(npc);
 				if(difficulty == ARROW_COLOR_GRAY) {
 					npc->ClearNonBodyLoot();
 				}
@@ -5249,7 +5249,7 @@ void ZoneServer::SendCalculatedXP(Player* player, Spawn* victim){
 					GroupMemberInfo* gmi = *itr;
 					if (gmi->client) {
 						Player* group_member = gmi->client->GetPlayer();
-						if(group_member && group_member->GetArrowColor(victim->GetLevel()) == ARROW_COLOR_GRAY) {
+						if(group_member && group_member->GetConColor(victim) == ARROW_COLOR_GRAY) {
 							skipGrayMob = true;
 							break;
 						}
@@ -5644,7 +5644,7 @@ void ZoneServer::KillSpawn(bool spawnListLocked, Spawn* dead, Spawn* killer, boo
 					if (!dead->IsPlayer() && dead->GetFactionID() > 10)
 						ProcessFaction(dead, client);
 
-					if (spawn != dead && ((Player*)spawn)->GetArrowColor(dead->GetLevel()) >= ARROW_COLOR_GREEN) {
+					if (spawn != dead && ((Player*)spawn)->GetConColor(dead) >= ARROW_COLOR_GREEN) {
 						float xp = ((Player*)spawn)->CalculateXP(dead) * xp_share;
 						if (xp > 0) {
 							((Player*)spawn)->AddXP((int32)xp);
@@ -5660,7 +5660,7 @@ void ZoneServer::KillSpawn(bool spawnListLocked, Spawn* dead, Spawn* killer, boo
 		}
 
 		for (Player* member : group_members_outside) {
-			if (member->GetArrowColor(dead->GetLevel()) < ARROW_COLOR_GREEN)
+			if (member->GetConColor(dead) < ARROW_COLOR_GREEN)
 				continue;
 
 			float xp = member->CalculateXP(dead) * xp_share;
@@ -7880,7 +7880,7 @@ void ZoneServer::ProcessTracking(Client* client) {
 					packet->setArrayDataByName("spawn_type", TRACKING_SPAWN_TYPE_PC, i);
 				else
 					packet->setArrayDataByName("spawn_type", TRACKING_SPAWN_TYPE_NPC, i);
-				packet->setArrayDataByName("spawn_con_color", player->GetArrowColor(ts->spawn->GetLevel()), i);
+				packet->setArrayDataByName("spawn_con_color", player->GetConColor(ts->spawn), i);
 			}
 			packet->setArrayLengthByName("num_array1", 0);
 			//for (int32 i = 0; i < spawns_tracked.size(); i++) {

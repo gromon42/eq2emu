@@ -1392,6 +1392,10 @@ public:
 	bool HasRegionTracked(Region_Node* node, ZBSP_Node* bsp_root, bool in_region);
 	
 	int8 GetArrowColor(int8 spawn_level);
+	/// <summary>The level combat, con colours and experience use: a mentoring player's mentored level, otherwise the level</summary>
+	int16 GetEffectiveLevel();
+	/// <summary>Con colour (ARROW_COLOR_*) of target for this spawn, both at their effective level</summary>
+	int8 GetConColor(Spawn* target);
 	static int8 GetArrowColorForLevels(sint16 viewer_level, sint16 target_level);
 	
 	void AddIgnoredWidget(int32 id);

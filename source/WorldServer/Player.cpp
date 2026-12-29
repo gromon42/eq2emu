@@ -4140,7 +4140,7 @@ float Player::CalculateXP(Spawn* victim){
 		LogWrite(PLAYER__DEBUG, 5, "XP", "Zone XP Modifier = %.2f", zone_xp_modifier);
 	}
 
-	switch(GetArrowColor(victim->GetLevel())){
+	switch(GetConColor(victim)){
 		case ARROW_COLOR_GRAY:
 			LogWrite(PLAYER__DEBUG, 5, "XP", "Gray Arrow = No XP");
 			return 0.0f;
@@ -7591,6 +7591,15 @@ void Player::SetMentorStats(int32 effective_level, int32 target_char_id, bool up
 		UpdateGroupMemberInfo();
 		if(GetGroupMemberInfo())
 			world.GetGroupManager()->SendGroupUpdate(GetGroupMemberInfo()->group_id);
+
+		// the spawn packet carries the effective level (level display, others' con colour of this player), and every
+		// con colour this player sees follows the effective level: resend both
+		info_changed = true;
+		vis_changed = true;
+		changed = true;
+		AddChangedZoneSpawn();
+		if(GetZone() && GetClient())
+			GetZone()->SendAllSpawnsForVisChange(GetClient());
 	}
 	/*info->set_agi_base(effective_level * 2 + 15);
 	info->set_intel_base(effective_level * 2 + 15);
