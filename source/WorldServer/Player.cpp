@@ -124,6 +124,7 @@ Player::Player(){
 	gm_vision = false;
 	SetSaveSpellEffects(true);
 	reset_mentorship = false;
+	passive_reapply_time = 0;
 	all_spells_locked = false;
 	current_language_id = 0;
 	active_reward = false;
@@ -6575,6 +6576,16 @@ void Player::RemovePassive(int32 id, int8 tier, bool remove_from_list)
 	}
 }
 
+void Player::CheckPassiveReapply()
+{
+	if(!passive_reapply_time || Timer::GetCurrentTime2() < passive_reapply_time)
+		return;
+
+	passive_reapply_time = 0;
+	if(GetZone() && Alive())
+		ApplyPassiveSpells();
+}
+
 void Player::RemoveAllPassives()
 {
 	vector<int32>::iterator itr;
@@ -7553,6 +7564,9 @@ void Player::MentorTarget()
 
 void Player::SetMentorStats(int32 effective_level, int32 target_char_id, bool update_stats)
 {
+	// HP and power keep their share of the maximum across the level change: mentoring is not a heal
+	float hp_ratio = GetTotalHP() > 0 ? (float)GetHP() / (float)GetTotalHP() : 1.0f;
+	float power_ratio = GetTotalPower() > 0 ? (float)GetPower() / (float)GetTotalPower() : 1.0f;
 	if(update_stats) {
 		RemoveSpells();
 	}
@@ -7563,8 +7577,19 @@ void Player::SetMentorStats(int32 effective_level, int32 target_char_id, bool up
 	CalculatePlayerHPPower(effective_level);
 	client->GetPlayer()->CalculateBonuses();
 	if(update_stats) {
-		client->GetPlayer()->SetHP(GetTotalHP());
-		client->GetPlayer()->SetPower(GetTotalPower());
+		if(GetHP() > 0) {
+			sint32 new_hp = (sint32)(GetTotalHP() * std::min(hp_ratio, 1.0f) + 0.5f);
+			SetHP(new_hp > 0 ? new_hp : 1);
+		}
+		SetPower((sint32)(GetTotalPower() * std::min(power_ratio, 1.0f) + 0.5f));
+
+		// RemoveSpells also took the archetype and trait passives off; their removal is queued in the spell
+		// process, so cast them again (at the new effective level) once it has run
+		passive_reapply_time = Timer::GetCurrentTime2() + 1000;
+
+		UpdateGroupMemberInfo();
+		if(GetGroupMemberInfo())
+			world.GetGroupManager()->SendGroupUpdate(GetGroupMemberInfo()->group_id);
 	}
 	/*info->set_agi_base(effective_level * 2 + 15);
 	info->set_intel_base(effective_level * 2 + 15);
