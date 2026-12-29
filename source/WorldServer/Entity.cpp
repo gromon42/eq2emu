@@ -1683,7 +1683,7 @@ void Entity::CalculateBonuses(){
 	info->set_critical_mitigation(0);
 
 	info->set_block_chance(0);
-	info->set_crit_chance(0);
+	info->set_crit_chance(IsPlayer() ? std::max(0.0f, rule_manager.GetZoneRule(GetZoneID(), R_Combat, BaseCritChance)->GetFloat()) : 0.0f);
 	info->set_crit_bonus(0);
 	info->set_mitigation_skill1(0);
 	info->set_mitigation_skill2(0);
@@ -1783,6 +1783,21 @@ void Entity::CalculateBonuses(){
 	info->set_max_concentration(info->get_max_concentration_base() + values->concentration);
 
 	info->add_cold(values->vs_cold);
+
+	// players: WIS raises all seven magic resists (WisResistPerPoint per point, up to the stat cap)
+	if(IsPlayer()) {
+		float wis_resist_per_point = rule_manager.GetZoneRule(GetZoneID(), R_Combat, WisResistPerPoint)->GetFloat();
+		if(wis_resist_per_point > 0.0f) {
+			sint16 wis_resist = (sint16)std::min(32000.0f, wis_resist_per_point * std::min(info->get_wis(), GetStatCap()));
+			info->add_heat(wis_resist);
+			info->add_cold(wis_resist);
+			info->add_magic(wis_resist);
+			info->add_mental(wis_resist);
+			info->add_divine(wis_resist);
+			info->add_disease(wis_resist);
+			info->add_poison(wis_resist);
+		}
+	}
 
 	info->add_mitigation_skill1(values->vs_slash+values->vs_physical);
 	info->add_mitigation_skill2(values->vs_pierce+values->vs_physical);
@@ -1899,7 +1914,20 @@ void Entity::CalculateBonuses(){
 	float dodge_pct = baseAvoidanceStat + CalculateSkillStatChance("Defense", ITEM_STAT_DODGECHANCE, 100.0f, defenseStat);
 	dodge_pct += dodge_pct * (info->get_cur_avoidance()/100.0f);
 
-	float dodge_actual = dodge_pct * (full_pct_hit / 100.0f) + CalculateLevelStatBonus(GetAgi());
+	float dodge_actual = 0.0f;
+	if(IsPlayer()) {
+		// players: AgiDodgePerPoint percentage points of dodge per AGI, up to the stat cap; the fraction is kept
+		float agi_dodge_per_point = rule_manager.GetZoneRule(GetZoneID(), R_Combat, AgiDodgePerPoint)->GetFloat();
+		if(agi_dodge_per_point > 0.0f)
+			dodge_pct += agi_dodge_per_point * std::min(info->get_agi(), GetStatCap());
+		if(dodge_pct > 100.0f)
+			dodge_pct = 100.0f;
+		dodge_actual = dodge_pct * (full_pct_hit / 100.0f);
+	}
+	else {
+		// NPCs keep the old value (log AGI term, whole points)
+		dodge_actual = std::floor(dodge_pct * (full_pct_hit / 100.0f) + CalculateLevelStatBonus(GetAgi()));
+	}
 
 	info->set_avoidance_base(dodge_actual);
 

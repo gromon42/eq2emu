@@ -1847,9 +1847,10 @@ void Entity::SetAttackDelay(bool primary, bool ranged) {
 float Entity::CalculateAttackSpeedMod(){
 	// Haste from spells and items lands in haste; attackspeed is only set from Lua.
 	// Swing rate scales with (1 + haste%): slows (negative haste) stack and lower it the same way.
-	// Haste is capped at 125% (delay / 2.25); slows stop at 75% so the delay never exceeds 4x.
+	// Haste is capped at R_Combat MaxHaste (125% = delay / 2.25); slows stop at 75% so the delay never exceeds 4x.
 	float aspeed = info_struct.get_haste() + info_struct.get_attackspeed();
-	aspeed = std::clamp(aspeed, -75.0f, 125.0f);
+	float max_haste = std::max(0.0f, rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxHaste)->GetFloat());
+	aspeed = std::clamp(aspeed, -75.0f, max_haste);
 
 	return 1.0f + aspeed / 100.0f;
 }
