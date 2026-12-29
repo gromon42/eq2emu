@@ -330,7 +330,7 @@ void Spawn::InitializeVisPacketData(Player* player, PacketStruct* vis_packet) {
 				npc_con = 0;
 
 			if (appearance.attackable == 1)
-				arrow_color = player->GetArrowColor(GetLevel());
+				arrow_color = player->GetConColor(this);
 			if (version <= 373) {
 				if (GetMerchantID() > 0)
 					arrow_color += 7;
@@ -365,7 +365,7 @@ void Spawn::InitializeVisPacketData(Player* player, PacketStruct* vis_packet) {
 			else {
 				vis_packet->setDataByName("locked_no_loot", appearance.locked_no_loot);
 			}
-			if (player->GetArrowColor(GetLevel()) == ARROW_COLOR_GRAY)
+			if (player->GetConColor(this) == ARROW_COLOR_GRAY)
 				if (npc_con == -4)
 					npc_con = -3;
 
@@ -2622,7 +2622,7 @@ void Spawn::InitializeInfoPacketData(Player* spawn, PacketStruct* packet) {
 	
 	if(IsCollector() && spawn->GetCollectionList()->HasCollectionsToHandIn())
 		packet->setDataByName("visual_state", VISUAL_STATE_COLLECTION_TURN_IN);
-	else if(!IsRunning() && IsNPC() && IsScaredByStrongPlayers() && spawn->GetArrowColor(GetLevel()) == ARROW_COLOR_GRAY &&
+	else if(!IsRunning() && IsNPC() && IsScaredByStrongPlayers() && spawn->GetConColor(this) == ARROW_COLOR_GRAY &&
 	(GetDistance(spawn)) <= ((NPC*)this)->GetAggroRadius() && CheckLoS(spawn)) {
 		packet->setDataByName("visual_state", VISUAL_STATE_IDLE_AFRAID);
 		scaredOfPlayer = true;
@@ -4148,7 +4148,7 @@ void Spawn::CheckEncounterState(Entity* victim, bool test_auto_lock) {
 
 		int8 skip_loot_gray_mob_flag = rule_manager.GetZoneRule(GetZoneID(), R_Loot, SkipLootGrayMob)->GetInt8();
 
-		int8 difficulty = attacker->GetArrowColor(victim->GetLevel());
+		int8 difficulty = attacker->GetConColor(victim);
 
 		int8 new_enc_state = ENCOUNTER_STATE_AVAILABLE;
 		if (skip_loot_gray_mob_flag && difficulty == ARROW_COLOR_GRAY) {
@@ -5136,6 +5136,19 @@ void Spawn::SetLocation(int32 id, bool setUpdateFlags)
 
 int8 Spawn::GetArrowColor(int8 spawn_level){
 	return GetArrowColorForLevels(GetLevel(), spawn_level);
+}
+
+int16 Spawn::GetEffectiveLevel(){
+	if(IsEntity()){
+		int16 effective_level = ((Entity*)this)->GetInfoStruct()->get_effective_level();
+		if(effective_level != 0)
+			return effective_level;
+	}
+	return GetLevel();
+}
+
+int8 Spawn::GetConColor(Spawn* target){
+	return GetArrowColorForLevels(GetEffectiveLevel(), target->GetEffectiveLevel());
 }
 
 int8 Spawn::GetArrowColorForLevels(sint16 viewer_level, sint16 target_level){
