@@ -2195,8 +2195,17 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 					int64 item_id = strtoull(sep->arg[1], NULL, 0);
 					Item* item = nullptr;
 					
-					if (strcmp(sep->arg[0], "store") == 0)
-						item = client->GetPlayer()->item_list.GetVaultItemFromUniqueID(item_id, true);
+					if (strcmp(sep->arg[0], "store") == 0) {
+						if (item_id >> 32) {
+							// the merchant's sell tab sends (inventory unique id << 32) | item id
+							int32 unique_id = (int32)(item_id >> 32);
+							item = client->GetPlayer()->item_list.GetItemFromUniqueID(unique_id, true);
+							if (!item)
+								item = master_item_list.GetItem((int32)(item_id & 0xFFFFFFFF));
+						}
+						else
+							item = client->GetPlayer()->item_list.GetVaultItemFromUniqueID(item_id, true);
+					}
 					else
 						item = master_item_list.GetItem(item_id);
 					
@@ -2220,7 +2229,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 						client->QueuePacket(app);
 					}
 					else
-						LogWrite(COMMAND__ERROR, 0, "Command", "/info item|merchant|store|buyback|consignment: Unknown Item ID: %u (full arguments %s)", item_id, sep->argplus[0]);
+						LogWrite(COMMAND__ERROR, 0, "Command", "/info item|merchant|store|buyback|consignment: Unknown Item ID: %llu (full arguments %s)", (unsigned long long)item_id, sep->argplus[0]);
 				}
 				else if (strcmp(sep->arg[0], "spell") == 0) {
 					sint32 spell_id = atol(sep->arg[1]);
