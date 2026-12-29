@@ -3423,12 +3423,19 @@ void Client::HandleExamineInfoRequest(EQApplicationPacket* app) {
 			if (!spell->IsCopiedSpell())
 				SetSentSpell(spell->GetSpellID(), spell->GetSpellTier());
 
+			if (version <= 561)
+				LogWrite(CCLIENT__INFO, 0, "SpellExamine", "%s: %s (%u tier %u), display %u, first request: full details", GetPlayer()->GetName(), spell->GetName(), id, tier, display);
+
 			EQ2Packet* app = spell->SerializeSpell(this, display, trait_display);
 			//DumpPacket(app);
 			QueuePacket(app);
 		}
 		else if (spell && GetVersion() <= 561 && CountSentSpell(spell->GetSpellID(), spell->GetSpellTier())) {
-			EQ2Packet* app = spell->SerializeSpell(this, display, trait_display, GetVersion() <= 561 ? true : false);
+			// a repeat request gets the same full details as the first one: the old answer passed `true` as the
+			// packet type, which made it a WS_ExamineEffectInfo the client cannot show as a spell tooltip
+			LogWrite(CCLIENT__INFO, 0, "SpellExamine", "%s: %s (%u tier %u), display %u, repeat request: full details again", GetPlayer()->GetName(), spell->GetName(), id, tier, display);
+
+			EQ2Packet* app = spell->SerializeSpell(this, display, trait_display);
 			//DumpPacket(app);
 			QueuePacket(app);
 		}
