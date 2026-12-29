@@ -1243,7 +1243,8 @@ void Entity::DoRegenUpdate(){
 }
 
 void Entity::AddMaintainedSpell(LuaSpell* luaspell){
-	if (!luaspell)
+	// a deleted spell is freed 10 s after SpellProcess::DeleteActiveSpell
+	if (!luaspell || luaspell->deleted)
 		return;
 	
 	if(luaspell->spell->GetSpellData()->not_maintained || luaspell->spell->GetSpellData()->duration1 == 0) {
@@ -1271,7 +1272,8 @@ void Entity::AddMaintainedSpell(LuaSpell* luaspell){
 }
 
 void Entity::AddSpellEffect(LuaSpell* luaspell, int32 override_expire_time){
-	if (!luaspell || !luaspell->caster)
+	// a deleted spell is freed 10 s after SpellProcess::DeleteActiveSpell
+	if (!luaspell || !luaspell->caster || luaspell->deleted)
 		return;
 
 	Spell* spell = luaspell->spell;
