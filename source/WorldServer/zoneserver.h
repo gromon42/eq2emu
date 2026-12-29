@@ -357,7 +357,11 @@ public:
 	void	KillSpawn(bool spawnListLocked, Spawn* dead, Spawn* killer, bool send_packet = true, int8 type = 0, int8 damage_type = 0, int16 kill_blow_type = 0);
 	
 	void	SendDamagePacket(Spawn* attacker, Spawn* victim, int8 type1, int8 type2, int8 damage_type, int16 damage, const char* spell_name);
-	void    SendHealPacket(Spawn* caster, Spawn* target, int16 type, int32 heal_amt, const char* spell_name);
+	/// Sends a heal (or absorb, power...) packet to the clients near caster and target; min_client_version skips older clients.
+	void    SendHealPacket(Spawn* caster, Spawn* target, int16 type, int32 heal_amt, const char* spell_name, int16 min_client_version = 0);
+	/// Shows how much damage a ward absorbed: a combat chat line for 2006-era clients (<= 561), which have no absorb
+	/// text, the absorb heal packet for newer ones. Nothing is sent for 0.
+	void    SendWardAbsorbPacket(Spawn* caster, Spawn* target, Spawn* attacker, int32 absorbed, const char* spell_name);
 	
 	void	SendCastSpellPacket(LuaSpell* spell, Entity* caster, int32 spell_visual_override = 0, int16 casttime_override = 0xFFFF);
 	void	SendCastSpellPacket(int32 spell_visual, Spawn* target, Spawn* caster = 0);

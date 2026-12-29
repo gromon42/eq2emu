@@ -5791,13 +5791,15 @@ void ZoneServer::SendDamagePacket(Spawn* attacker, Spawn* victim, int8 type1, in
 	MClientList.releasereadlock(__FUNCTION__, __LINE__);
 }
 
-void ZoneServer::SendHealPacket(Spawn* caster, Spawn* target, int16 heal_type, int32 heal_amt, const char* spell_name){
+void ZoneServer::SendHealPacket(Spawn* caster, Spawn* target, int16 heal_type, int32 heal_amt, const char* spell_name, int16 min_client_version){
 	Client* client = 0;
 	vector<Client*>::iterator client_itr;
 
 	MClientList.readlock(__FUNCTION__, __LINE__);
 	for (client_itr = clients.begin(); client_itr != clients.end(); client_itr++) {
 		client = *client_itr;
+		if (client && client->GetVersion() < min_client_version)
+			continue;
 		if(!client || (client->GetPlayer() != caster && ((caster && client->GetPlayer()->WasSentSpawn(caster->GetID()) == false) || (target && client->GetPlayer()->WasSentSpawn(target->GetID()) == false))))
 			continue;
 		if(caster && caster->GetDistance(client->GetPlayer()) > 50)
@@ -5820,6 +5822,47 @@ void ZoneServer::SendHealPacket(Spawn* caster, Spawn* target, int16 heal_type, i
 		}
 	}
 	MClientList.releasereadlock(__FUNCTION__, __LINE__);
+}
+
+void ZoneServer::SendWardAbsorbPacket(Spawn* caster, Spawn* target, Spawn* attacker, int32 absorbed, const char* spell_name) {
+	if (absorbed <= 0 || !target)
+		return;
+
+	bool has_new_clients = false;
+	vector<Client*>::iterator client_itr;
+
+	MClientList.readlock(__FUNCTION__, __LINE__);
+	for (client_itr = clients.begin(); client_itr != clients.end(); client_itr++) {
+		Client* client = *client_itr;
+		if (!client || !client->GetPlayer())
+			continue;
+		if (client->GetVersion() > 561) {
+			has_new_clients = true;
+			continue;
+		}
+
+		Player* viewer = client->GetPlayer();
+		if (viewer != caster && viewer != target && ((caster && !viewer->WasSentSpawn(caster->GetID())) || !viewer->WasSentSpawn(target->GetID())))
+			continue;
+		if ((caster && caster->GetDistance(viewer) > 50) || target->GetDistance(viewer) > 50)
+			continue;
+
+		// same channels the 2006 client uses for threat lines: 42 when the viewer is involved, 46 otherwise
+		int8 channel = (viewer == caster || viewer == target || viewer == attacker) ? 42 : 46;
+
+		string owner = (viewer == caster) ? string("YOUR") : (caster ? string(caster->GetName()) + "'s" : string("A"));
+		string on = (viewer == target) ? string("YOU") : string(target->GetName());
+		string from = "";
+		if (attacker)
+			from = string(" from ") + ((viewer == attacker) ? string("YOU") : string(attacker->GetName()));
+
+		client->Message(channel, "%s %s absorbs %d points of damage%s on %s.", owner.c_str(), spell_name ? spell_name : "ward", absorbed, from.c_str(), on.c_str());
+	}
+	MClientList.releasereadlock(__FUNCTION__, __LINE__);
+
+	// newer clients have absorb text of their own
+	if (has_new_clients)
+		SendHealPacket(caster, target, HEAL_PACKET_TYPE_ABSORB, absorbed, spell_name, 562);
 }
 
 void ZoneServer::SendThreatPacket(Spawn* caster, Spawn* target, int32 threat_amt, const char* spell_name) {
