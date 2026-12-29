@@ -430,7 +430,7 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		packet->setDataByName("stat_bonus_power", player->CalculateBonusMod());//bonus health and bonus power getting same value?
 		float bonus_health = floor((float)(info_struct->get_sta() * player->CalculateBonusMod()));
 		packet->setDataByName("bonus_health", bonus_health);
-		packet->setDataByName("bonus_power", floor((float)(player->GetPrimaryStat() * player->CalculateBonusMod())));
+		packet->setDataByName("bonus_power", floor((float)(player->GetPowerStat() * player->CalculateBonusMod())));
 		packet->setDataByName("stat_bonus_damage", 95); //stat_bonus_damage
 		packet->setDataByName("mitigation_cur", info_struct->get_cur_mitigation());// confirmed DoV
 		packet->setDataByName("mitigation_base", info_struct->get_mitigation_base());// confirmed DoV
@@ -455,11 +455,11 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		packet->setDataByName("agi", info_struct->get_agi());// confirmed DoV
 		packet->setDataByName("wis", info_struct->get_wis());// confirmed DoV
 		packet->setDataByName("int", info_struct->get_intel());// confirmed DoV
-		packet->setDataByName("str_base", info_struct->get_str_base());  // confirmed DoV
-		packet->setDataByName("sta_base", info_struct->get_sta_base());// confirmed DoV
-		packet->setDataByName("agi_base", info_struct->get_agi_base());// confirmed DoV
-		packet->setDataByName("wis_base", info_struct->get_wis_base());// confirmed DoV
-		packet->setDataByName("int_base", info_struct->get_intel_base());// confirmed DoV
+		packet->setDataByName("str_base", info_struct->get_str_base() + player->GetStatGrowth(ITEM_STAT_STR));  // confirmed DoV
+		packet->setDataByName("sta_base", info_struct->get_sta_base() + player->GetStatGrowth(ITEM_STAT_STA));// confirmed DoV
+		packet->setDataByName("agi_base", info_struct->get_agi_base() + player->GetStatGrowth(ITEM_STAT_AGI));// confirmed DoV
+		packet->setDataByName("wis_base", info_struct->get_wis_base() + player->GetStatGrowth(ITEM_STAT_WIS));// confirmed DoV
+		packet->setDataByName("int_base", info_struct->get_intel_base() + player->GetStatGrowth(ITEM_STAT_INT));// confirmed DoV
 		if (version <= 996) {
 			packet->setDataByName("heat", info_struct->get_heat());
 			packet->setDataByName("cold", info_struct->get_cold());

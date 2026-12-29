@@ -1470,6 +1470,11 @@ public:
 	int16	GetWis();
 	int16	GetAgi();
 	int16   GetPrimaryStat();
+	int8	GetArchetype();
+	sint8	GetSecondaryPowerStatType();
+	bool	IsMainStat(int8 stat);
+	float	GetPowerStat();
+	float	GetStatGrowth(int8 stat);
 
 	int16	GetHeatResistance();
 	int16	GetColdResistance();
@@ -1559,6 +1564,7 @@ public:
 	void	ChangeRangedWeapon();
 	void	UpdateWeapons();
 	int32	GetStrengthDamage();
+	float	stat_growth[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}; // per ITEM_STAT_STR..ITEM_STAT_INT, set in CalculateBonuses
 	virtual Skill*	GetSkillByName(const char* name, bool check_update = false);
 	virtual Skill*	GetSkillByID(int32 id, bool check_update = false);
 	bool			AttackAllowed(Entity* target, float distance = 0, bool range_attack = false);

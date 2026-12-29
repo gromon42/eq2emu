@@ -718,8 +718,69 @@ int16 Entity::GetAgi(){
 	return GetInfoStruct()->get_agi();
 }
 
+// Archetype of the adventure class; the archetype IDs themselves (levels 1-9) map to themselves.
+int8 Entity::GetArchetype(){
+	int8 adventure_class = GetAdventureClass();
+	if (adventure_class == FIGHTER || adventure_class == PRIEST || adventure_class == MAGE || adventure_class == SCOUT)
+		return adventure_class;
+
+	return classes.GetBaseClass(adventure_class);
+}
+
+// Second power stat of the period hybrids: crusaders WIS, bards INT; -1 for everyone else.
+sint8 Entity::GetSecondaryPowerStatType(){
+	int8 adventure_class = GetAdventureClass();
+	if (adventure_class >= CRUSADER && adventure_class <= PALADIN)
+		return ITEM_STAT_WIS;
+	if (adventure_class >= BARD && adventure_class <= DIRGE)
+		return ITEM_STAT_INT;
+
+	return -1;
+}
+
+// Main stat(s) of the class (ITEM_STAT_STR..ITEM_STAT_INT), used for base stat growth.
+bool Entity::IsMainStat(int8 stat){
+	if (stat == GetSecondaryPowerStatType())
+		return true;
+
+	switch (GetArchetype()) {
+	case FIGHTER:
+		return stat == ITEM_STAT_STR;
+	case PRIEST:
+		return stat == ITEM_STAT_WIS;
+	case MAGE:
+		return stat == ITEM_STAT_INT;
+	case SCOUT:
+		return stat == ITEM_STAT_AGI;
+	}
+
+	return false;
+}
+
+// Stat points that feed the power pool: the primary stat, plus HybridPowerSecondaryRatio * the hybrid's second stat.
+float Entity::GetPowerStat(){
+	float power_stat = (float)GetPrimaryStat();
+	sint8 secondary = GetSecondaryPowerStatType();
+	if (secondary < 0)
+		return power_stat;
+
+	float ratio = rule_manager.GetZoneRule(GetZoneID(), R_Player, HybridPowerSecondaryRatio)->GetFloat();
+	if (ratio <= 0.0f)
+		return power_stat;
+
+	float secondary_value = secondary == ITEM_STAT_WIS ? GetInfoStruct()->get_wis() : GetInfoStruct()->get_intel();
+	return power_stat + ratio * secondary_value;
+}
+
+float Entity::GetStatGrowth(int8 stat){
+	if (stat < ITEM_STAT_STR || stat > ITEM_STAT_INT)
+		return 0.0f;
+
+	return stat_growth[stat];
+}
+
 int16 Entity::GetPrimaryStat(){
-	int8 base_class = classes.GetBaseClass(GetAdventureClass());
+	int8 base_class = GetArchetype();
 	if (base_class == FIGHTER) 
 		return GetInfoStruct()->get_str();	
 	else if (base_class == PRIEST) 
@@ -1599,6 +1660,25 @@ void Entity::CalculateBonuses(){
 	info->set_str(info->get_str_base());
 	info->set_wis(info->get_wis_base());
 	info->set_intel(info->get_intel_base());
+
+	// players: base stats grow with the effective level (main stats and STA by StatGrowthMainStat, the others by
+	// StatGrowthOtherStat); recomputed here every time and never saved, so the race base in the DB stays as it is
+	for (int8 stat = ITEM_STAT_STR; stat <= ITEM_STAT_INT; stat++)
+		stat_growth[stat] = 0.0f;
+	if (IsPlayer() && effective_level > 1) {
+		float main_rate = std::max(0.0f, rule_manager.GetZoneRule(GetZoneID(), R_Player, StatGrowthMainStat)->GetFloat());
+		float other_rate = std::max(0.0f, rule_manager.GetZoneRule(GetZoneID(), R_Player, StatGrowthOtherStat)->GetFloat());
+		for (int8 stat = ITEM_STAT_STR; stat <= ITEM_STAT_INT; stat++) {
+			float rate = (stat == ITEM_STAT_STA || IsMainStat(stat)) ? main_rate : other_rate;
+			stat_growth[stat] = rate * (float)(effective_level - 1);
+		}
+		info->add_str(stat_growth[ITEM_STAT_STR]);
+		info->add_sta(stat_growth[ITEM_STAT_STA]);
+		info->add_agi(stat_growth[ITEM_STAT_AGI]);
+		info->add_wis(stat_growth[ITEM_STAT_WIS]);
+		info->add_intel(stat_growth[ITEM_STAT_INT]);
+	}
+
 	info->set_ability_modifier(0);
 	info->set_critical_mitigation(0);
 
@@ -1675,7 +1755,7 @@ void Entity::CalculateBonuses(){
 	if (IsPlayer()) {
 		bonus_mod = CalculateBonusMod(); 
 		sta_hp_bonus = info->get_sta() * bonus_mod;
-		prim_power_bonus = GetPrimaryStat() * bonus_mod;
+		prim_power_bonus = GetPowerStat() * bonus_mod;
 	}
 	prim_power_bonus = floor(float(prim_power_bonus));
 	sta_hp_bonus = floor(float(sta_hp_bonus));
