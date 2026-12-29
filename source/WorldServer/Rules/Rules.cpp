@@ -401,6 +401,8 @@ void RuleManager::Init()
 	RULE_INIT(R_Loot, LootLevelFilter, "1"); // 1 = equipment and spell scrolls drop only when their level is within LootLevelBelow under to LootLevelAbove over the mob level (equipment: required level; scroll: the spell's lowest class level); quest items and other items are not filtered
 	RULE_INIT(R_Loot, LootLevelBelow, "3"); // levels under the mob level an equipment piece or scroll may be
 	RULE_INIT(R_Loot, LootLevelAbove, "1"); // levels over the mob level an equipment piece or scroll may be
+	RULE_INIT(R_Loot, LootLevelUseRecommended, "0"); // equipment level for the loot level filter: 0 = required level (adventure_default_level, else recommended_level), 1 = recommended_level (else adventure_default_level)
+	RULE_INIT(R_Loot, LootLevelExemptOwnEquipment, "0"); // 1 = equipment in the mob's own loot tables (spawn_loot) is never level-filtered; scrolls still are
 	RULE_INIT(R_Loot, GradeChanceBroken, "5"); // item grades (pigs_item_grades): percent chance of each grade when a graded item drops
 	RULE_INIT(R_Loot, GradeChanceCrude, "15");
 	RULE_INIT(R_Loot, GradeChanceWorn, "20");
