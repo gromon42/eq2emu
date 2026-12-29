@@ -1911,7 +1911,13 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 		DeleteActiveSpell(spell, true);
 		return false;
 	}
-	if(!spell->resisted && (spell->spell->GetSpellDuration() > 0 || spell->spell->GetSpellData()->duration_until_cancel || spell->spell->GetSpellData()->spell_book_type == SPELL_BOOK_TYPE_NOT_SHOWN)) {
+	// cast() can delete the spell (it killed its own caster, whose death expires the caster's spells): it is freed
+	// 10 s later, so it goes on no maintained list, effect list or active list
+	bool deleted_in_cast = spell->deleted;
+	if(deleted_in_cast && !spell->resisted)
+		LogWrite(SPELL__WARNING, 0, "Spell", "%s was deleted during its cast (its caster died): no effect or timer is kept.", spell->spell->GetName());
+
+	if(!deleted_in_cast && !spell->resisted && (spell->spell->GetSpellDuration() > 0 || spell->spell->GetSpellData()->duration_until_cancel || spell->spell->GetSpellData()->spell_book_type == SPELL_BOOK_TYPE_NOT_SHOWN)) {
 			bool firstTarget = true;
 			for (int32 id : spell->GetTargets()) {
 			
@@ -1976,7 +1982,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 		spell->caster->GetZone()->TriggerCharSheetTimer();
 	}
 	spell->num_calls = 1;
-	if(!spell->resisted && spell->spell->GetSpellData()->duration1 > 0){
+	if(!deleted_in_cast && !spell->resisted && spell->spell->GetSpellData()->duration1 > 0){
 		spell->timer.Start();
 		if(spell->spell->GetSpellData()->call_frequency > 0)
 			spell->timer.SetTimer(spell->spell->GetSpellData()->call_frequency*100);
@@ -3373,6 +3379,13 @@ void SpellProcess::SpellCannotStack(ZoneServer* zone, Client* client, Entity* ca
 
 void SpellProcess::AddActiveSpell(LuaSpell* spell)
 {
+	// a deleted spell is freed 10 s after DeleteActiveSpell; listed again, Process() would read it after that
+	if(spell->deleted) {
+		LogWrite(SPELL__WARNING, 0, "Spell", "Not adding %s back to the active spells: it was deleted during its cast.",
+				 spell->spell ? spell->spell->GetName() : "(no spell)");
+		return;
+	}
+
 	if(!active_spells.count(spell))
 		active_spells.Add(spell);
 }
@@ -3407,6 +3420,7 @@ void SpellProcess::AddSelfAndPetToCharTargets(LuaSpell* spell, Spawn* caster, bo
 }
 
 void SpellProcess::DeleteActiveSpell(LuaSpell* spell, bool skipRemoveCurrent) {	
+	spell->deleted = true;
 	lua_interface->SetLuaUserDataStale(spell);
 	if(spell->zone) {
 		for (int32 id : spell->GetTargets()) {
