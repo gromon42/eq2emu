@@ -281,6 +281,9 @@ void RuleManager::Init()
 	RULE_INIT(R_Combat, StrengthNPC, "10"); // divider for strength NPC only str/x = additional dmg to low/high dmg
 	RULE_INIT(R_Combat, StrengthOther, "25"); // divider for strength other than NPC str/x = additional dmg to low/high dmg
 	RULE_INIT(R_Combat, MaxSkillBonusByLevel, "1.5"); // Level * 1.5 = max bonus skill allowed
+	RULE_INIT(R_Combat, StatDamagePerPoint, "0.25"); // players: percent damage per point of STR (auto-attack and combat arts) or INT (spells), up to the stat cap; 0 disables
+	RULE_INIT(R_Combat, StatCapPerLevel, "7"); // stat cap for STR/INT damage (and other stat effects) = StatCapPerLevel * effective level + StatCapBase
+	RULE_INIT(R_Combat, StatCapBase, "20");
 	RULE_INIT(R_Combat, LockedEncounterNoAttack, "1"); // when set to 1, players/group members not part of the encounter cannot attack until /yell
 	RULE_INIT(R_Combat, MaxChaseDistance, "0.0"); // Default is 0, uses hard coded define MAX_CHASE_DISTANCE of 80.0.  If set then this is an override for zone/server level.
 	RULE_INIT(R_Combat, YellGuardRadius, "50.0"); // /yell: guards within this distance of the yeller come to help; 0 disables

@@ -1212,6 +1212,11 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 			if(info_struct.get_dps_multiplier() != 0.0f) {
 				damage *= (info_struct.get_dps_multiplier());
 			}
+
+			// players: STR percent bonus on auto-attack, melee and ranged
+			if(IsPlayer()) {
+				damage = (sint32)((float)damage * (1.0f + GetStatDamageBonus(info_struct.get_str())));
+			}
 		}
 		//Potency and ability mod is only applied to spells/CAs
 		else { 
@@ -2138,12 +2143,22 @@ sint32 Entity::CalculateHealAmount(Spawn* target, sint32 amt, int8 crit_mod, boo
 }
 
 sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, LuaSpell* spell) {
-	return CalculateDamageAmount(target, damage, base_type, damage_type, (spell && spell->spell) ? spell->spell->GetSpellData()->target_type : 0);
+	bool has_spell = spell && spell->spell;
+	return CalculateDamageAmount(target, damage, base_type, damage_type, has_spell ? spell->spell->GetSpellData()->target_type : 0, has_spell ? (sint32)spell->spell->GetSpellData()->spell_book_type : -1);
 }
 
-sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, int8 target_type) {
+sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, int8 target_type, sint32 spell_book_type) {
 	if(damage_type == DAMAGE_PACKET_DAMAGE_TYPE_FOCUS) {
 		return damage; // cannot avoid focus damage
+	}
+
+	// players: combat arts scale with STR, spells with INT (by ability kind, not damage type);
+	// other abilities and spell-less damage go by damage type. No bonus on damage to yourself.
+	if(IsPlayer() && target != this) {
+		bool uses_str = spell_book_type == SPELL_BOOK_TYPE_COMBAT_ART
+			|| (spell_book_type != SPELL_BOOK_TYPE_SPELL && damage_type <= DAMAGE_PACKET_DAMAGE_TYPE_PIERCE);
+		float stat_value = uses_str ? info_struct.get_str() : info_struct.get_intel();
+		damage = (sint32)((float)damage * (1.0f + GetStatDamageBonus(stat_value)));
 	}
 	
 	// only spells may add spell damage item stat
@@ -2162,7 +2177,9 @@ sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_typ
 			Spell double cast: A straight damage modifier, the more you can get the better. You won't be able to get very much of this.
 			Makes the spell cast twice with some limitations.
 		**/
-		damage = damage + damage * CalculateLevelStatBonus(GetInt()); // lvl 70 * 1200 int = 84000, log10f(84000) = 4.924 / 50.0f = 0.09848
+		// NPCs keep the old INT curve; players get the percent bonus above
+		if(!IsPlayer())
+			damage = damage + damage * CalculateLevelStatBonus(GetInt()); // lvl 70 * 1200 int = 84000, log10f(84000) = 4.924 / 50.0f = 0.09848
 		damage = CalculateFormulaByStat(damage, ITEM_STAT_SPELL_DAMAGE);
 	}
 
