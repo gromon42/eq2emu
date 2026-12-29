@@ -2829,22 +2829,29 @@ void ZoneServer::ProcessSpawnLocations()
 /*
 	Level of an item for the loot level filter, or -1 when the item is not filtered:
 	- equipment (weapon, ranged, armor, shield, bauble, thrown): its required level (adventure_default_level,
-	  else recommended_level; -1 if both are 0);
+	  else recommended_level), or with use_recommended its recommended_level (else adventure_default_level);
+	  -1 if both are 0;
 	- spell scroll: the lowest level of any class that gets the spell (classic level when UseClassicSpellLevel
 	  is on and the class has one, else spell_classes.level / 10; -1 if the spell is unknown).
 	Everything else (quest items, collections, food, recipes...) returns -1.
 */
-static float LootFilterLevel(Item* item) {
+static bool IsLootEquipment(Item* item) {
+	int8 item_type = item->generic_info.item_type;
+	return item_type == ITEM_TYPE_WEAPON || item_type == ITEM_TYPE_RANGED || item_type == ITEM_TYPE_ARMOR ||
+		item_type == ITEM_TYPE_SHIELD || item_type == ITEM_TYPE_BAUBLE || item_type == ITEM_TYPE_THROWN;
+}
+
+static float LootFilterLevel(Item* item, bool use_recommended) {
 	if (!item)
 		return -1.0f;
 
-	int8 item_type = item->generic_info.item_type;
-	if (item_type == ITEM_TYPE_WEAPON || item_type == ITEM_TYPE_RANGED || item_type == ITEM_TYPE_ARMOR ||
-		item_type == ITEM_TYPE_SHIELD || item_type == ITEM_TYPE_BAUBLE || item_type == ITEM_TYPE_THROWN) {
-		if (item->generic_info.adventure_default_level > 0)
-			return item->generic_info.adventure_default_level;
-		if (item->details.recommended_level > 0)
-			return item->details.recommended_level;
+	if (IsLootEquipment(item)) {
+		int16 first = use_recommended ? item->details.recommended_level : item->generic_info.adventure_default_level;
+		int16 second = use_recommended ? item->generic_info.adventure_default_level : item->details.recommended_level;
+		if (first > 0)
+			return first;
+		if (second > 0)
+			return second;
 		return -1.0f;
 	}
 
@@ -2871,15 +2878,23 @@ static float LootFilterLevel(Item* item) {
 /*
 	True when a loot drop may come from a mob of this level: quest drops and items with no filter level always
 	fit; equipment and spell scrolls fit when their level is within LootLevelBelow under to LootLevelAbove over
-	the mob level. Always true when R_Loot LootLevelFilter is 0.
+	the mob level. Always true when R_Loot LootLevelFilter is 0, and for equipment in the mob's own loot tables
+	(own_table) when LootLevelExemptOwnEquipment is 1.
 */
-bool ZoneServer::LootLevelFits(LootDrop* drop, int16 mob_level) {
+bool ZoneServer::LootLevelFits(LootDrop* drop, int16 mob_level, bool own_table) {
 	if (!drop || drop->no_drop_quest_completed_id)
 		return true;
 	if (!rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootLevelFilter)->GetInt8())
 		return true;
 
-	float item_level = LootFilterLevel(master_item_list.GetItem(drop->item_id));
+	Item* item = master_item_list.GetItem(drop->item_id);
+	if (!item)
+		return true;
+	if (own_table && IsLootEquipment(item) && rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootLevelExemptOwnEquipment)->GetInt8())
+		return true;
+
+	bool use_recommended = rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootLevelUseRecommended)->GetInt8() != 0;
+	float item_level = LootFilterLevel(item, use_recommended);
 	if (item_level < 0.0f)
 		return true;
 
@@ -3062,9 +3077,14 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 
 			// equipment and spell scrolls outside the mob's level window are left out of the pick, so a roll
 			// lands on an item that fits; a table with nothing that fits gives nothing
+			bool own_table = false;
+			auto own_tables = spawn_loot_list.find(npc->GetDatabaseID());
+			if (own_tables != spawn_loot_list.end())
+				own_table = std::find(own_tables->second.begin(), own_tables->second.end(), *loot_list_itr) != own_tables->second.end();
+
 			vector<LootDrop*> fitting_drops;
 			for (LootDrop* drop : *loot_drops) {
-				if (LootLevelFits(drop, npc->GetLevel()))
+				if (LootLevelFits(drop, npc->GetLevel(), own_table))
 					fitting_drops.push_back(drop);
 			}
 			if (fitting_drops.empty())

@@ -283,6 +283,8 @@ enum RuleType {
 	LootLevelFilter,
 	LootLevelBelow,
 	LootLevelAbove,
+	LootLevelUseRecommended,
+	LootLevelExemptOwnEquipment,
 	GradeChanceBroken,
 	GradeChanceCrude,
 	GradeChanceWorn,
