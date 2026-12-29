@@ -30,6 +30,11 @@
 #include <string>
 #include <thread>
 #include <chrono>
+#include <functional>
+#include <string_view>
+
+// shortest time between two resends of the spell details after stat changes (Client::RefreshSpellInfo)
+#define SPELL_INFO_REFRESH_MS 3000
 #include <condition_variable>
 #include <regex>
 #include <optional>
@@ -672,6 +677,10 @@ public:
 
 	void UpdateSentSpellList();
 
+	/// <summary>Marks the spell and combat art details the client caches as out of date (stats, gear, buffs, level or
+	/// mentoring changed). Process resends the ones whose numbers changed, at most every SPELL_INFO_REFRESH_MS.</summary>
+	void QueueSpellInfoRefresh() { spell_info_refresh_pending = true; }
+
 	bool CountSentSpell(int32 id, int32 tier) {
 		bool res = false;
 		MSpellDetails.readlock(__FUNCTION__, __LINE__);
@@ -802,6 +811,12 @@ private:
 	int32	current_quest_id;
 	int32 banker_id;
 	map<int32, int32> sent_spell_details;
+	void RefreshSpellInfo();
+	std::atomic<bool> spell_info_refresh_pending{false};
+	int32 spell_info_next_refresh = 0;
+	bool spell_info_baseline_done = false;
+	// spell id -> hash of the details the client has (recorded or sent by RefreshSpellInfo); zone thread only
+	map<int32, size_t> spell_info_sent_hash;
 	map<int32, bool> sent_item_details;
 	Player* player;
 	int16	version;

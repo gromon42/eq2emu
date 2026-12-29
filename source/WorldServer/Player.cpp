@@ -1505,7 +1505,7 @@ vector<EQ2Packet*>	Player::UnequipItem(int16 index, sint32 bag_id, int8 slot, in
 
 	if(send_item_updates && GetClient())
 	{
-		GetClient()->UpdateSentSpellList();
+		GetClient()->QueueSpellInfoRefresh();
 		GetClient()->ClearSentSpellList();
 	}
 
@@ -1870,7 +1870,7 @@ vector<EQ2Packet*> Player::EquipItem(int16 index, int16 version, int8 appearance
 		}
 	}
 	
-	client->UpdateSentSpellList();
+	client->QueueSpellInfoRefresh();
 	client->ClearSentSpellList();
 
 	return packets;
@@ -2753,6 +2753,17 @@ sint32 Player::GetFreeSpellBookSlot(int32 type){
 	}
 	MSpellsBook.unlock();
 	return ret+1;
+}
+
+vector<pair<int32, int8>> Player::GetAdventureSpellBookTiers(){
+	vector<pair<int32, int8>> ret;
+	MSpellsBook.lock();
+	for(SpellBookEntry* entry : spells){
+		if(entry->type == SPELL_BOOK_TYPE_SPELL || entry->type == SPELL_BOOK_TYPE_COMBAT_ART || entry->type == SPELL_BOOK_TYPE_ABILITY)
+			ret.push_back(make_pair(entry->spell_id, entry->tier));
+	}
+	MSpellsBook.unlock();
+	return ret;
 }
 
 SpellBookEntry* Player::GetSpellBookSpell(int32 spell_id){

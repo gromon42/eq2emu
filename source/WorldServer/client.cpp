@@ -3897,6 +3897,17 @@ bool Client::Process(bool zone_process) {
 		CheckQuestQueue();
 	}
 
+	if (!spell_info_baseline_done && IsReadyForUpdates()) {
+		spell_info_baseline_done = true;
+		spell_info_refresh_pending = false;
+		RefreshSpellInfo();
+	}
+	else if (spell_info_refresh_pending && IsReadyForUpdates() && Timer::GetCurrentTime2() >= spell_info_next_refresh) {
+		spell_info_refresh_pending = false;
+		spell_info_next_refresh = Timer::GetCurrentTime2() + SPELL_INFO_REFRESH_MS;
+		RefreshSpellInfo();
+	}
+
 	MSaveSpellStateMutex.lock();
 	if (save_spell_state_timer.Check())
 	{
@@ -13426,6 +13437,38 @@ void Client::TriggerSpellSave()
 		}
 	}
 	MSaveSpellStateMutex.unlock();
+}
+
+void Client::RefreshSpellInfo() {
+	// The client keeps the details of every spell it has shown and asks again only on examine, so its numbers
+	// stay old after a stat change unless they are sent again. Send each knowledge book spell whose details changed
+	// since the last call. The first call after zone-in only records them: the client has them at those values
+	// (or asks for them), and a spell learned later is recorded the same way.
+	vector<pair<int32, int8>> book = GetPlayer()->GetAdventureSpellBookTiers();
+	int32 sent = 0;
+	for (const auto& entry : book) {
+		Spell* spell = master_spell_list.GetSpell(entry.first, entry.second);
+		if (!spell)
+			continue;
+
+		EQ2Packet* app = spell->SerializeSpell(this, false, false);
+		if (!app)
+			continue;
+
+		size_t hash = std::hash<std::string_view>{}(std::string_view((const char*)app->pBuffer, app->size));
+		auto itr = spell_info_sent_hash.find(entry.first);
+		if (itr == spell_info_sent_hash.end() || itr->second == hash) {
+			spell_info_sent_hash[entry.first] = hash;
+			safe_delete(app);
+			continue;
+		}
+
+		itr->second = hash;
+		QueuePacket(app);
+		sent++;
+	}
+	if (sent > 0)
+		LogWrite(CCLIENT__DEBUG, 0, "Client", "%s: sent the details of %u spells again after a stat change", GetPlayer()->GetName(), sent);
 }
 
 void Client::UpdateSentSpellList() {
