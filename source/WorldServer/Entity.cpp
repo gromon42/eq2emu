@@ -1026,6 +1026,10 @@ void Entity::UpdateWeapons() {
 }
 
 int32 Entity::GetStrengthDamage() {
+	// players get STR as a percent bonus in DamageSpawn (R_Combat StatDamagePerPoint) instead of this flat add
+	if(IsPlayer())
+		return 0;
+
 	int32 str_offset = 1;
 	if(IsNPC()) {
 		str_offset = rule_manager.GetZoneRule(GetZoneID(), R_Combat, StrengthNPC)->GetInt32();
@@ -1837,6 +1841,23 @@ void Entity::CalculateBonuses(){
 		AddChangedZoneSpawn();
 	}
 	safe_delete(values);
+}
+
+// Stat effects stop at StatCapPerLevel * effective level + StatCapBase (7 * level + 20 in 2005-2006).
+float Entity::GetStatCap() {
+	int16 effective_level = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
+	float per_level = rule_manager.GetZoneRule(GetZoneID(), R_Combat, StatCapPerLevel)->GetFloat();
+	float base = rule_manager.GetZoneRule(GetZoneID(), R_Combat, StatCapBase)->GetFloat();
+	return std::max(0.0f, per_level * (float)effective_level + base);
+}
+
+// Damage bonus from STR or INT as a fraction (0.1875 = +18.75%): StatDamagePerPoint percent per point, up to the stat cap.
+float Entity::GetStatDamageBonus(float stat_value) {
+	float per_point = rule_manager.GetZoneRule(GetZoneID(), R_Combat, StatDamagePerPoint)->GetFloat();
+	if(per_point <= 0.0f || stat_value <= 0.0f)
+		return 0.0f;
+
+	return per_point * std::min(stat_value, GetStatCap()) / 100.0f;
 }
 
 float Entity::CalculateLevelStatBonus(int16 stat_value) {
