@@ -372,6 +372,8 @@ void NPC::InCombat(bool val){
 			GetZone()->GetSpellProcess()->KillHOBySpawnID(GetID());
 		}
 	}
+	// switch between the in-combat and out-of-combat regen rates (Entity::InCombat does this for players)
+	RefreshRegen(true);
 	if(!MovementInterrupted() && val && GetSpeed() > 0 && movement_loop.size() > 0){
 		CalculateRunningLocation(true);
 	}

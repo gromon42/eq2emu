@@ -1902,7 +1902,12 @@ void Entity::CalculateApplyWeight() {
 void Entity::SetRegenValues(int16 effective_level)
 {
 	bool classicRegen = rule_manager.GetZoneRule(GetZoneID(), R_Spawn, ClassicRegen)->GetBool();
-	bool override_ = (IsPlayer() && !GetInfoStruct()->get_engaged_encounter());
+	// Players fight while engaged in an encounter (set by Spawn::CheckEncounterState); that flag is never set on
+	// NPCs, so for them the fight is their combat state
+	bool in_fight = IsPlayer() ? (GetInfoStruct()->get_engaged_encounter() != 0) : EngagedInCombat();
+	float player_ooc_hp_multiplier = IsPlayer() ? rule_manager.GetZoneRule(GetZoneID(), R_Player, OutOfCombatHPRegenMultiplier)->GetFloat() : 1.0f;
+	if(player_ooc_hp_multiplier < 0.0f)
+		player_ooc_hp_multiplier = 0.0f;
 	
 	if(!GetInfoStruct()->get_hp_regen_override())
 	{
@@ -1911,18 +1916,20 @@ void Entity::SetRegenValues(int16 effective_level)
 
 		MStats.lock();
 		
-		if(!IsAggroed() || override_)
+		if(!in_fight)
 		{
 			if(classicRegen)
 			{
 				// classic regen only gives OUT OF COMBAT, doesn't combine in+out of combat
 				regen_hp_rate = (int)(effective_level*.75)+1;
+				regen_hp_rate = (sint16)(regen_hp_rate * player_ooc_hp_multiplier);
 				temp = regen_hp_rate + stats[ITEM_STAT_HPREGEN];
 				temp += stats[ITEM_STAT_HPREGENPPT];
 			}
 			else
 			{
 				regen_hp_rate = (int)(effective_level*.75)+(int)(effective_level/10) + 1;
+				regen_hp_rate = (sint16)(regen_hp_rate * player_ooc_hp_multiplier);
 				temp = regen_hp_rate + stats[ITEM_STAT_HPREGEN];
 				temp += stats[ITEM_STAT_HPREGENPPT] + stats[ITEM_STAT_COMBATHPREGENPPT];
 			}
@@ -1943,7 +1950,7 @@ void Entity::SetRegenValues(int16 effective_level)
 		sint16 temp = 0;
 
 		MStats.lock();
-		if(!IsAggroed() || override_)
+		if(!in_fight)
 		{
 			if(classicRegen)
 			{				
