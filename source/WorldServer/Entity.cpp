@@ -1922,9 +1922,15 @@ void Entity::CalculateBonuses(){
 		float agi_dodge_per_point = rule_manager.GetZoneRule(GetZoneID(), R_Combat, AgiDodgePerPoint)->GetFloat();
 		if(agi_dodge_per_point > 0.0f)
 			dodge_pct += agi_dodge_per_point * std::min(info->get_agi(), GetStatCap());
-		if(dodge_pct > 100.0f)
-			dodge_pct = 100.0f;
+
+		// players: dodge caps at 70% like parry and block, and parry, block and dodge together at 80% of all attacks
+		if(dodge_pct > 70.0f)
+			dodge_pct = 70.0f;
+
 		dodge_actual = dodge_pct * (full_pct_hit / 100.0f);
+		float other_avoidance = parry_pct + block_actual;
+		if(other_avoidance + dodge_actual > 80.0f)
+			dodge_actual = std::max(0.0f, 80.0f - other_avoidance);
 	}
 	else {
 		// NPCs keep the old value (log AGI term, whole points)
