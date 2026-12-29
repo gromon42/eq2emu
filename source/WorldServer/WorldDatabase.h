@@ -289,6 +289,7 @@ public:
 	void	LoadSigns(ZoneServer* zone, bool isInstanceType = false);
 	void	ReloadItemList(int32 item_id = 0);
 	void	LoadItemList(int32 item_id = 0);
+	int32	LoadItemGrades();
 	int32	LoadItemStats(int32 item_id = 0);
 	int32	LoadItemModStrings(int32 item_id = 0);
 	int32	LoadItemAppearances(int32 item_id = 0);

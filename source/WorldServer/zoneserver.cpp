@@ -2826,6 +2826,143 @@ void ZoneServer::ProcessSpawnLocations()
 	LogWrite(SPAWN__TRACE, 0, "Spawn", "Exit %s", __FUNCTION__);
 }
 
+/*
+	Level of an item for the loot level filter, or -1 when the item is not filtered:
+	- equipment (weapon, ranged, armor, shield, bauble, thrown): its required level (adventure_default_level,
+	  else recommended_level; -1 if both are 0);
+	- spell scroll: the lowest level of any class that gets the spell (classic level when UseClassicSpellLevel
+	  is on and the class has one, else spell_classes.level / 10; -1 if the spell is unknown).
+	Everything else (quest items, collections, food, recipes...) returns -1.
+*/
+static float LootFilterLevel(Item* item) {
+	if (!item)
+		return -1.0f;
+
+	int8 item_type = item->generic_info.item_type;
+	if (item_type == ITEM_TYPE_WEAPON || item_type == ITEM_TYPE_RANGED || item_type == ITEM_TYPE_ARMOR ||
+		item_type == ITEM_TYPE_SHIELD || item_type == ITEM_TYPE_BAUBLE || item_type == ITEM_TYPE_THROWN) {
+		if (item->generic_info.adventure_default_level > 0)
+			return item->generic_info.adventure_default_level;
+		if (item->details.recommended_level > 0)
+			return item->details.recommended_level;
+		return -1.0f;
+	}
+
+	if (!item->IsSpellScroll() || !item->skill_info)
+		return -1.0f;
+
+	Spell* spell = master_spell_list.GetSpell(item->skill_info->spell_id, item->skill_info->spell_tier);
+	if (!spell)
+		spell = master_spell_list.GetSpell(item->skill_info->spell_id, 1);
+	if (!spell)
+		return -1.0f;
+
+	bool use_classic = rule_manager.GetGlobalRule(R_Spells, UseClassicSpellLevel)->GetInt8() != 0;
+	float lowest = -1.0f;
+	vector<LevelArray*>* levels = spell->GetSpellLevels();
+	for (LevelArray* level : *levels) {
+		float spell_level = (use_classic && level->classic_spell_level > 0.0f) ? level->classic_spell_level : level->spell_level / 10.0f;
+		if (lowest < 0.0f || spell_level < lowest)
+			lowest = spell_level;
+	}
+	return lowest;
+}
+
+/*
+	True when a loot drop may come from a mob of this level: quest drops and items with no filter level always
+	fit; equipment and spell scrolls fit when their level is within LootLevelBelow under to LootLevelAbove over
+	the mob level. Always true when R_Loot LootLevelFilter is 0.
+*/
+bool ZoneServer::LootLevelFits(LootDrop* drop, int16 mob_level) {
+	if (!drop || drop->no_drop_quest_completed_id)
+		return true;
+	if (!rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootLevelFilter)->GetInt8())
+		return true;
+
+	float item_level = LootFilterLevel(master_item_list.GetItem(drop->item_id));
+	if (item_level < 0.0f)
+		return true;
+
+	float below = rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootLevelBelow)->GetFloat();
+	float above = rule_manager.GetZoneRule(GetZoneID(), R_Loot, LootLevelAbove)->GetFloat();
+	return item_level >= (float)mob_level - below && item_level <= (float)mob_level + above;
+}
+
+/*
+	Picks the grade of a dropped item that has grades in pigs_item_grades and returns that grade's item id
+	(the base id when the item has no grades or the rolled grade has no item). Chances are the R_Loot
+	GradeChance* rules; on heroic mobs (encounter 8 and up) the chance of Fine and better is multiplied by
+	GradeHeroicMultiplier, on named mobs (loot tier above 0) by GradeNamedMultiplier, and the added share is
+	taken from Normal and lower in proportion, so the total stays the same.
+*/
+int32 ZoneServer::RollItemGrade(NPC* npc, int32 base_item_id) {
+	if (!master_item_list.HasItemGrades(base_item_id))
+		return base_item_id;
+
+	float chances[7] = {
+		rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeChanceBroken)->GetFloat(),
+		rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeChanceCrude)->GetFloat(),
+		rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeChanceWorn)->GetFloat(),
+		rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeChanceNormal)->GetFloat(),
+		rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeChanceFine)->GetFloat(),
+		rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeChanceSuperior)->GetFloat(),
+		rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeChanceExceptional)->GetFloat()
+	};
+	float total = 0.0f;
+	float low_total = 0.0f;
+	for (int8 grade = 0; grade < 7; grade++) {
+		chances[grade] = std::max(0.0f, chances[grade]);
+		total += chances[grade];
+		if (grade <= 3)
+			low_total += chances[grade];
+	}
+	if (total <= 0.0f)
+		return base_item_id;
+
+	float multiplier = 1.0f;
+	if (npc && npc->GetLootTier() > 0)
+		multiplier = rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeNamedMultiplier)->GetFloat();
+	else if (npc && npc->GetDifficulty() >= 8)
+		multiplier = rule_manager.GetZoneRule(GetZoneID(), R_Loot, GradeHeroicMultiplier)->GetFloat();
+
+	if (multiplier > 0.0f && multiplier != 1.0f) {
+		float high_total = 0.0f;
+		for (int8 grade = 4; grade < 7; grade++) {
+			chances[grade] *= multiplier;
+			high_total += chances[grade];
+		}
+		if (high_total >= total) {
+			for (int8 grade = 0; grade <= 3; grade++)
+				chances[grade] = 0.0f;
+			for (int8 grade = 4; grade < 7; grade++)
+				chances[grade] *= total / high_total;
+		}
+		else if (low_total > 0.0f) {
+			float low_scale = (total - high_total) / low_total;
+			for (int8 grade = 0; grade <= 3; grade++)
+				chances[grade] *= low_scale;
+		}
+	}
+
+	float roll = static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * total;
+	int8 rolled = 3;
+	for (int8 grade = 0; grade < 7; grade++) {
+		if (chances[grade] <= 0.0f)
+			continue;
+
+		rolled = grade;
+		roll -= chances[grade];
+		if (roll <= 0.0f)
+			break;
+	}
+
+	int32 graded_item_id = master_item_list.GetItemGradeID(base_item_id, rolled);
+	if (!graded_item_id || !master_item_list.GetItem(graded_item_id))
+		return base_item_id;
+
+	return graded_item_id;
+}
+
 void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, int8 item_rarity, int32 group_id){
 	// this function is ran twice, first on spawn of mob, then at death of mob (gray mob check and no_drop_quest_completed_id check)
 
@@ -2900,6 +3037,11 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 			}
 			return true;
 		};
+		// base item ids picked in this pass: a graded drop is in the loot under another id
+		std::unordered_set<int32> picked_base_ids;
+		auto already_picked = [npc, &picked_base_ids](LootDrop* drop) {
+			return picked_base_ids.count(drop->item_id) > 0 || npc->HasLootItemID(drop->item_id);
+		};
 		// the following loop,loops through each table
 		for(loot_list_itr = loot_tables.begin(); loot_list_itr != loot_tables.end(); loot_list_itr++){
 			table = GetLootTable(*loot_list_itr);
@@ -2918,6 +3060,16 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 			if (!loot_drops || loot_drops->empty())
 				continue;
 
+			// equipment and spell scrolls outside the mob's level window are left out of the pick, so a roll
+			// lands on an item that fits; a table with nothing that fits gives nothing
+			vector<LootDrop*> fitting_drops;
+			for (LootDrop* drop : *loot_drops) {
+				if (LootLevelFits(drop, npc->GetLevel()))
+					fitting_drops.push_back(drop);
+			}
+			if (fitting_drops.empty())
+				continue;
+
 			int rolls = table->maxlootitems > 0 ? table->maxlootitems : 1; // 0 = no item cap, still one roll
 			float table_probability = table->lootdrop_probability;
 			if (table_probability < 100 && table_chance_multiplier != 1.0f)
@@ -2933,8 +3085,8 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 					continue;
 
 				float total_weight = 0;
-				for (LootDrop* drop : *loot_drops) {
-					if (!npc->HasLootItemID(drop->item_id))
+				for (LootDrop* drop : fitting_drops) {
+					if (!already_picked(drop))
 						total_weight += std::max(0.0f, drop_weight(drop));
 				}
 				if (total_weight <= 0)
@@ -2942,9 +3094,9 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 
 				float pick = static_cast<float>(rand()) / static_cast<float>(RAND_MAX) * total_weight;
 				LootDrop* picked = nullptr;
-				for (LootDrop* drop : *loot_drops) {
+				for (LootDrop* drop : fitting_drops) {
 					float weight = drop_weight(drop);
-					if (weight <= 0 || npc->HasLootItemID(drop->item_id))
+					if (weight <= 0 || already_picked(drop))
 						continue;
 
 					picked = drop;
@@ -2953,8 +3105,12 @@ void ZoneServer::AddLoot(NPC* npc, Spawn* killer, GroupLootMethod loot_method, i
 						break;
 				}
 
-				if (picked && drop_in_this_pass(picked))
-					npc->AddLootItem(picked->item_id, picked->item_charges);
+				if (picked && drop_in_this_pass(picked)) {
+					// quest drops (death pass) keep their item; other drops may get a grade
+					int32 loot_item_id = killer ? picked->item_id : RollItemGrade(npc, picked->item_id);
+					picked_base_ids.insert(picked->item_id);
+					npc->AddLootItem(loot_item_id, picked->item_charges);
+				}
 			}
 		}
 	}
@@ -3043,7 +3199,7 @@ void ZoneServer::KeepSpellScrollsForLooterClasses(NPC* npc, Spawn* killer) {
 				continue;
 
 			for (LootDrop* drop : *drops) {
-				if (drop->no_drop_quest_completed_id || drop->probability <= 0 || npc->HasLootItemID(drop->item_id))
+				if (drop->no_drop_quest_completed_id || drop->probability <= 0 || npc->HasLootItemID(drop->item_id) || !LootLevelFits(drop, npc->GetLevel()))
 					continue;
 				Item* item = master_item_list.GetItem(drop->item_id);
 				if (item && item->IsSpellScroll() && usable(item)) {
