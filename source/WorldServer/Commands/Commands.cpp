@@ -3462,6 +3462,11 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 
 			group_id = client->GetPlayer()->GetGroupMemberInfo()->group_id;
 
+			if (!kicked || !kicked->GetGroupMemberInfo() || kicked->GetGroupMemberInfo()->group_id != group_id) {
+				client->SimpleMessage(CHANNEL_COMMANDS, "Unable to find the given player in your group.");
+				return;
+			}
+
 			bool send_kicked_message = world.GetGroupManager()->GetGroupSize(group_id) > 2;
 			if (kicked)
 				world.GetGroupManager()->RemoveGroupMember(group_id, kicked);
@@ -3509,7 +3514,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 				int8 result = 3;
 				std::string leader = world.GetGroupManager()->HasPendingInvite(client->GetPlayer());
 				std::string playerName(client->GetPlayer()->GetName());
-				Client* leader_client = client->GetCurrentZone()->GetClientByName((char*)leader.c_str());
+				Client* leader_client = zone_list.GetClientByCharName(leader);
 				bool group_existed = false;
 				if(leader_client && leader_client->GetPlayer()->GetGroupMemberInfo()) {
 					group_existed = true;
@@ -3551,7 +3556,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 						client->HandleGroupAcceptResponse(1);
 					}
 					else {
-						Client* leader_client = client->GetCurrentZone()->GetClientByName((char*)leader.c_str());
+						Client* leader_client = zone_list.GetClientByCharName(leader);
 						GroupOptions options;
 						if(leader_client) {
 							leader_client->SetGroupOptionsReference(&options);
@@ -3567,7 +3572,15 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 			break;
 		}
 		case COMMAND_GROUP_DECLINE_INVITE: {
-				world.GetGroupManager()->DeclineInvite(client->GetPlayer()); // TODO: Add message to leader
+				std::string leader = world.GetGroupManager()->HasPendingInvite(client->GetPlayer());
+				world.GetGroupManager()->DeclineInvite(client->GetPlayer());
+
+				// the leader may be in another zone
+				if (leader.size() > 0 && leader != std::string(client->GetPlayer()->GetName())) {
+					Client* leader_client = zone_list.GetClientByCharName(leader);
+					if (leader_client)
+						leader_client->Message(CHANNEL_COMMANDS, "%s declined your invitation to join the group.", client->GetPlayer()->GetName());
+				}
 			break;
 		}
 		case COMMAND_SUMMON:{
