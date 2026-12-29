@@ -983,7 +983,8 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 		if(dodgeChance > 0.0f)
 		{
 			float chanceValue = (100.0f - dodgeChance);
-			float rnd = rand()%roll_chance;	
+			// a float roll, so the fractions of a percent from AGI count
+			float rnd = MakeRandomFloat(0.0f, (float)roll_chance);
 			if(rnd >= chanceValue){ //successful dodge
 				entity_victim->CheckProcs(PROC_TYPE_EVADE, this);
 				return DAMAGE_PACKET_RESULT_DODGE;//successfully dodged

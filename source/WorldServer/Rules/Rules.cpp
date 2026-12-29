@@ -288,7 +288,7 @@ void RuleManager::Init()
 	RULE_INIT(R_Combat, StatCapPerLevel, "7"); // stat cap for STR/INT damage (and other stat effects) = StatCapPerLevel * effective level + StatCapBase
 	RULE_INIT(R_Combat, StatCapBase, "20");
 	RULE_INIT(R_Combat, WisResistPerPoint, "2"); // players: resist points added to heat, cold, magic, mental, divine, disease and poison per point of WIS, up to the stat cap; 0 disables
-	RULE_INIT(R_Combat, AgiDodgePerPoint, "0.1"); // players: percentage points of dodge per point of AGI, up to the stat cap; 0 disables
+	RULE_INIT(R_Combat, AgiDodgePerPoint, "0.15"); // players: percentage points of dodge per point of AGI, up to the stat cap; 0 disables
 	RULE_INIT(R_Combat, BaseCritChance, "1"); // players: native critical chance in percent on melee, spells and heals, before item and spell crit bonuses
 	RULE_INIT(R_Combat, MaxHaste, "125"); // cap on haste (percent) for auto-attack speed; slows stop at -75
 	RULE_INIT(R_Combat, LockedEncounterNoAttack, "1"); // when set to 1, players/group members not part of the encounter cannot attack until /yell
