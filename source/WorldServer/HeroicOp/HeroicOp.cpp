@@ -21,9 +21,17 @@
 #include "HeroicOp.h"
 #include "../../common/Log.h"
 #include "../Rules/Rules.h"
+#include "../Spells.h"
 
 extern MasterHeroicOPList master_ho_list;
 extern RuleManager rule_manager;
+extern MasterSpellList master_spell_list;
+
+/// A wheel can be offered only if its completion spell is loaded: without it the wheel update is never sent
+/// (the client keeps a dead starter window) and finishing it casts nothing. Inactive spells are not loaded.
+static bool IsUsableWheel(HeroicOPWheel* wheel) {
+	return wheel && master_spell_list.GetSpell(wheel->spell_id, 1) != nullptr;
+}
 
 HeroicOP::HeroicOP() {
 	m_complete = 0;
@@ -282,9 +290,22 @@ HeroicOP* MasterHeroicOPList::GetHeroicOP(int8 class_id) {
 	map<HeroicOPStarter*, vector<HeroicOPWheel*> >::iterator itr;
 	HeroicOP* ret = new HeroicOP();
 
-	// Loop through the starters for this class and add them to the HO
-	for (itr = m_hoList[class_id].begin(); itr != m_hoList[class_id].end(); itr++)
-		ret->AddStarterChain(itr->first);
+	// Loop through the starters for this class and add them to the HO, leaving out a starter none of whose
+	// wheels can be used: completing it would lead nowhere
+	for (itr = m_hoList[class_id].begin(); itr != m_hoList[class_id].end(); itr++) {
+		bool usable = false;
+		for (HeroicOPWheel* wheel : itr->second) {
+			if (IsUsableWheel(wheel)) {
+				usable = true;
+				break;
+			}
+		}
+
+		if (usable)
+			ret->AddStarterChain(itr->first);
+		else
+			LogWrite(SPELL__DEBUG, 0, "HO", "Starter %u (class %u) left out: none of its wheels has a loaded spell", itr->first->id, class_id);
+	}
 	
 	return ret;
 }
@@ -303,13 +324,19 @@ HeroicOPWheel* MasterHeroicOPList::GetWheel(HeroicOPStarter* starter) {
 		return 0;
 	}
 
-	int index = MakeRandomInt(0, m_hoList[starter->start_class][starter].size() - 1);
+	vector<HeroicOPWheel*> usable;
+	for (HeroicOPWheel* wheel : m_hoList[starter->start_class][starter]) {
+		if (IsUsableWheel(wheel))
+			usable.push_back(wheel);
+		else if (wheel)
+			LogWrite(SPELL__DEBUG, 0, "HO", "A wheel of starter %u skipped: spell %u is not loaded", starter->id, wheel->spell_id);
+	}
 
-	if(index < m_hoList[starter->start_class][starter].size())
-		return m_hoList[starter->start_class][starter].at(index);
-	else
-		LogWrite(SPELL__ERROR, 0, "HO", "Wheel index %u for heroic_ops starter ID %u NOT Found!! Wheel starter_class %u, wheel size: %u.  Wheels that match starter_link_id -> Starter 'id' missing.", index, starter->id, starter->start_class, m_hoList[starter->start_class][starter].size());
-	
-	return nullptr;
+	if (usable.empty()) {
+		LogWrite(SPELL__ERROR, 0, "HO", "No usable wheel for heroic_ops starter ID %u (starter_class %u, %u wheels, none with a loaded spell).", starter->id, starter->start_class, m_hoList[starter->start_class][starter].size());
+		return nullptr;
+	}
+
+	return usable.at(MakeRandomInt(0, (int32)usable.size() - 1));
 }
 

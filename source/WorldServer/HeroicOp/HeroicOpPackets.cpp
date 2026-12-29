@@ -45,6 +45,7 @@ void ClientPacketFunctions::SendHeroicOPUpdate(Client* client, HeroicOP* ho) {
 			spell = master_spell_list.GetSpell(ho->GetWheel()->spell_id, 1);
 			if (!spell) {
 				LogWrite(SPELL__ERROR, 0, "HO", "Unable to get the spell (%u)", ho->GetWheel()->spell_id);
+				safe_delete(packet);
 				return;
 			}
 
