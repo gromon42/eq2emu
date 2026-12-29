@@ -1541,6 +1541,17 @@ bool Entity::CheckFizzleSpell(LuaSpell* spell) {
 	return false;
 }
 
+bool Entity::CastsWithoutInterrupts() {
+	if(!IsPlayer() || !rule_manager.GetZoneRule(GetZoneID(), R_Spells, NoInterruptFightersBards)->GetBool())
+		return false;
+
+	int8 adventure_class = GetAdventureClass();
+	if(adventure_class >= FIGHTER && adventure_class <= PALADIN)
+		return true;
+
+	return adventure_class >= BARD && adventure_class <= DIRGE;
+}
+
 bool Entity::CheckInterruptSpell(Entity* attacker) {
 	if(!IsCasting())
 		return false;
@@ -1550,6 +1561,9 @@ bool Entity::CheckInterruptSpell(Entity* attacker) {
 		return false;
 
 	if(GetInfoStruct()->get_no_interrupt())
+		return false;
+
+	if(CastsWithoutInterrupts())
 		return false;
 		
 	//originally base of 30 percent chance to continue casting if attacked

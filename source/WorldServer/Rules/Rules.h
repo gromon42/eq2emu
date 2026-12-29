@@ -254,6 +254,7 @@ enum RuleType {
 	UseClassicSpellLevel,
 	HostileSpellResistRoll,
 	SpellLandChanceByCon,
+	NoInterruptFightersBards,
 
 	/* ZONE TIMERS */
 	RegenTimer,
