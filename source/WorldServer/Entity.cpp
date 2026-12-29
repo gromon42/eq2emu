@@ -2483,7 +2483,7 @@ int32 Entity::CheckWards(Entity* attacker, int32 damage, int8 damage_type) {
 				ward->LastAbsorbedDamage = ward->DamageLeft;
 
 				if (!redirectDamage)
-					GetZone()->SendHealPacket(ward->Spell->caster, this, HEAL_PACKET_TYPE_ABSORB, damage, spell->spell->GetName());
+					GetZone()->SendWardAbsorbPacket(ward->Spell->caster, this, attacker, damage, spell->spell->GetName());
 
 				damage = 0;
 			}
@@ -2500,8 +2500,9 @@ int32 Entity::CheckWards(Entity* attacker, int32 damage, int8 damage_type) {
 				ward->DamageLeft = 0;
 				spell->damage_remaining = 0;
 
+				// the ward's last points (DamageLeft is already 0 here)
 				if(!redirectDamage)
-					GetZone()->SendHealPacket(spell->caster, this, HEAL_PACKET_TYPE_ABSORB, ward->DamageLeft, spell->spell->GetName());
+					GetZone()->SendWardAbsorbPacket(spell->caster, this, attacker, ward->LastAbsorbedDamage, spell->spell->GetName());
 
 				if (!ward->keepWard) {
 					ward->DeleteWard = true;
@@ -2518,7 +2519,7 @@ int32 Entity::CheckWards(Entity* attacker, int32 damage, int8 damage_type) {
 					ClientPacketFunctions::SendMaintainedExamineUpdate(((Player*)spell->caster)->GetClient(), spell->slot_pos, ward->DamageLeft, 1);
 
 				if (!redirectDamage)
-					GetZone()->SendHealPacket(ward->Spell->caster, this, HEAL_PACKET_TYPE_ABSORB, damage, spell->spell->GetName());
+					GetZone()->SendWardAbsorbPacket(ward->Spell->caster, this, attacker, damageToAbsorb, spell->spell->GetName());
 
 				// remaining damage not absorbed by percentage must be set
 				damage = baseDamageRemaining;
