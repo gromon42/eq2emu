@@ -918,9 +918,9 @@ struct InfoStruct{
 	void	set_mitigation_pve(int16 value) { std::lock_guard<std::mutex> lk(classMutex); mitigation_pve_ = value; }
 	void	set_mitigation_pvp(int16 value) { std::lock_guard<std::mutex> lk(classMutex); mitigation_pvp_ = value; }
 
-	void	add_mitigation_skill1(int16 value) { std::lock_guard<std::mutex> lk(classMutex); if((sint32)mitigation_skill1_ + value < 0) mitigation_skill1_ = 0; else mitigation_skill1_ += value; }
-	void	add_mitigation_skill2(int16 value) { std::lock_guard<std::mutex> lk(classMutex); if((sint32)mitigation_skill2_ + value < 0) mitigation_skill2_ = 0; else mitigation_skill2_ += value; }
-	void	add_mitigation_skill3(int16 value) { std::lock_guard<std::mutex> lk(classMutex); if((sint32)mitigation_skill3_ + value < 0) mitigation_skill3_ = 0; else mitigation_skill3_ += value; }
+	void	add_mitigation_skill1(sint32 value) { std::lock_guard<std::mutex> lk(classMutex); sint32 total = (sint32)mitigation_skill1_ + value; mitigation_skill1_ = (int16)(total < 0 ? 0 : (total > 0xFFFF ? 0xFFFF : total)); }
+	void	add_mitigation_skill2(sint32 value) { std::lock_guard<std::mutex> lk(classMutex); sint32 total = (sint32)mitigation_skill2_ + value; mitigation_skill2_ = (int16)(total < 0 ? 0 : (total > 0xFFFF ? 0xFFFF : total)); }
+	void	add_mitigation_skill3(sint32 value) { std::lock_guard<std::mutex> lk(classMutex); sint32 total = (sint32)mitigation_skill3_ + value; mitigation_skill3_ = (int16)(total < 0 ? 0 : (total > 0xFFFF ? 0xFFFF : total)); }
 
 	void	set_ability_modifier(float value) { std::lock_guard<std::mutex> lk(classMutex); ability_modifier_ = value; }
 
