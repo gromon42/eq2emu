@@ -322,7 +322,7 @@ void PlayerGroup::GroupChatMessage(std::string fromName, int32 language, const c
 }
 
 bool PlayerGroup::MakeLeader(Entity* new_leader) {
-	if (!new_leader || new_leader->GetGroupMemberInfo())
+	if (!new_leader || !new_leader->GetGroupMemberInfo())
 		return false;
 
 	bool selfInRaid = IsInRaidGroup(GetID(), false);
@@ -335,7 +335,6 @@ bool PlayerGroup::MakeLeader(Entity* new_leader) {
 		if (info && info != new_leader->GetGroupMemberInfo() && info->leader) {
 			info->leader = false;
 			peer_manager.sendPeersGroupMember(GetID(), info, true);
-			break;
 		}
 		if ((*itr)->client) {
 			(*itr)->client->GetPlayer()->SetCharSheetChanged(true);
