@@ -136,6 +136,9 @@ struct LuaSpell{
 	// cast by a spell script with a player as caster (FrozenManacles.lua remove() casting Ensnare): a side effect
 	// of that spell, so it goes off at once and leaves the player's own cast, queue, hotbar and recasts alone
 	bool			script_cast;
+	// set by SpellProcess::DeleteActiveSpell, which frees the spell 10 s later: from then on it must not go back into
+	// the active spell list or onto anyone's effects (a cast() that kills its own caster deletes the spell mid-cast)
+	std::atomic<bool> deleted{false};
 	
 	std::unordered_set<std::string> modified_fields; 
 	mutable std::shared_mutex spell_modify_mutex;
