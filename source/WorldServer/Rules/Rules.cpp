@@ -203,6 +203,9 @@ void RuleManager::Init()
 	RULE_INIT(R_Player, LowLevelXPBonus, "25.0"); // percent of extra adventure experience while at or below LowLevelXPBonusMaxLevel; 0 disables
 	RULE_INIT(R_Player, LowLevelXPBonusMaxLevel, "19");
 	RULE_INIT(R_Player, OutOfCombatHPRegenMultiplier, "1.0"); // multiplies a player's base out-of-combat health regen (before item/spell regen bonuses); 2.0 = +100%; power and combat regen unchanged
+	RULE_INIT(R_Player, StatGrowthMainStat, "1.0"); // base stat gained per level above 1 for the class's main stat(s) and STA (fighter STR, priest WIS, mage INT, scout AGI; crusaders STR+WIS, bards AGI+INT); computed at every stat recalculation, never saved; 0 disables
+	RULE_INIT(R_Player, StatGrowthOtherStat, "0.5"); // base stat gained per level above 1 for the other attributes (fractions add up); 0 disables
+	RULE_INIT(R_Player, HybridPowerSecondaryRatio, "1.0"); // crusaders get power from STR + ratio * WIS, bards from AGI + ratio * INT; 0 = primary stat only
 	RULE_INIT(R_Player, MaxAA, "320");
 	RULE_INIT(R_Player, MaxClassAA, "100");
 	RULE_INIT(R_Player, MaxSubclassAA, "100");
