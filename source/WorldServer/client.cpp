@@ -921,7 +921,7 @@ void Client::SendCharInfo() {
 		Entity* ent = world.GetGroupManager()->IsPlayerInGroup(rejoin_group_id, GetPlayer()->GetGroupMemberInfo()->mentor_target_char_id);
 		if (ent && ent->IsPlayer())
 		{
-			GetPlayer()->SetMentorStats(ent->GetLevel(), ent->GetID(), false);
+			GetPlayer()->SetMentorStats(ent->GetLevel(), ((Player*)ent)->GetCharacterID(), false);
 			groupMentor = true;
 		}
 	}
@@ -3932,6 +3932,7 @@ bool Client::Process(bool zone_process) {
 		ProcessStateCommands();
 
 		GetPlayer()->ResetMentorship(); // check if we need to asynchronously reset mentorship
+		GetPlayer()->CheckPassiveReapply();
 
 		if (GetPlayer()->GetRegionMap())
 			GetPlayer()->GetRegionMap()->TicRegionsNearSpawn(this->GetPlayer(), regionDebugMessaging ? this : nullptr);

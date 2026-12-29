@@ -1367,7 +1367,8 @@ void PlayerGroup::UpdateGroupMemberInfo(Entity* ent, bool groupMembersLocked) {
 	group_member_info->hp_max = player->GetTotalHP();
 	group_member_info->hp_current = player->GetHP();
 	group_member_info->level_max = player->GetLevel();
-	group_member_info->level_current = player->GetLevel();
+	// a mentor shows at the level they mentor down to
+	group_member_info->level_current = player->GetInfoStruct()->get_effective_level() != 0 ? player->GetInfoStruct()->get_effective_level() : player->GetLevel();
 	group_member_info->name = string(player->GetName());
 	group_member_info->power_current = player->GetPower();
 	group_member_info->power_max = player->GetTotalPower();

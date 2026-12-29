@@ -173,21 +173,21 @@ void Entity::GetShownSpellEffects(SpellEffects* list) {
 
 void Entity::RemoveSpells(bool unfriendlyOnly)
 {
-	
-	for(int i=0;i<45;i++){
-		if(i<30){
-			if(GetInfoStruct()->maintained_effects[i].spell_id != 0xFFFFFFFF)
-			{
-				if(!unfriendlyOnly || (unfriendlyOnly && GetInfoStruct()->maintained_effects[i].spell && 
-					!GetInfoStruct()->maintained_effects[i].spell->spell->GetSpellData()->friendly_spell))
-					GetZone()->GetSpellProcess()->AddSpellCancel(GetInfoStruct()->maintained_effects[i].spell);
-			}
+	for(int i=0;i<30;i++){
+		if(GetInfoStruct()->maintained_effects[i].spell_id != 0xFFFFFFFF)
+		{
+			if(!unfriendlyOnly || (unfriendlyOnly && GetInfoStruct()->maintained_effects[i].spell && 
+				!GetInfoStruct()->maintained_effects[i].spell->spell->GetSpellData()->friendly_spell))
+				GetZone()->GetSpellProcess()->AddSpellCancel(GetInfoStruct()->maintained_effects[i].spell);
 		}
+	}
+	// RemoveSpellEffect shifts the later effects down one slot: walk from the end so none is skipped
+	for(int i=44;i>=0;i--){
 		if(GetInfoStruct()->spell_effects[i].spell_id != 0xFFFFFFFF)
 		{
-				if(!unfriendlyOnly || (unfriendlyOnly && GetInfoStruct()->spell_effects[i].spell && 
-					!GetInfoStruct()->spell_effects[i].spell->spell->GetSpellData()->friendly_spell))
-					RemoveSpellEffect(GetInfoStruct()->spell_effects[i].spell);
+			if(!unfriendlyOnly || (unfriendlyOnly && GetInfoStruct()->spell_effects[i].spell && 
+				!GetInfoStruct()->spell_effects[i].spell->spell->GetSpellData()->friendly_spell))
+				RemoveSpellEffect(GetInfoStruct()->spell_effects[i].spell);
 		}
 	}
 }

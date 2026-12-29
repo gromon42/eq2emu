@@ -1087,6 +1087,9 @@ public:
 	void EnableResetMentorship() {
 		reset_mentorship = true;
 	}
+
+	/// <summary>Casts the passives again once a mentor change has removed them (see SetMentorStats)</summary>
+	void CheckPassiveReapply();
 	
 	bool SerializeItemPackets(EquipmentItemList* equipList, vector<EQ2Packet*>* packets, Item* item, int16 version, Item* to_item = 0);
 
@@ -1135,6 +1138,7 @@ public:
 	mutable std::shared_mutex raid_update_mutex;
 private:
 	bool reset_mentorship;
+	int32 passive_reapply_time;
 	bool range_attack;
 	int16 last_movement_activity;
 	bool returning_from_ld;
