@@ -555,7 +555,7 @@ struct InfoStruct{
 	int16	 get_avoidance_display() { std::lock_guard<std::mutex> lk(classMutex); return avoidance_display_; }
 	float	 get_cur_avoidance() { std::lock_guard<std::mutex> lk(classMutex); return cur_avoidance_; }
 	int16	 get_base_avoidance_pct() { std::lock_guard<std::mutex> lk(classMutex); return base_avoidance_pct_; }
-	int16	 get_avoidance_base() { std::lock_guard<std::mutex> lk(classMutex); return avoidance_base_; }
+	float	 get_avoidance_base() { std::lock_guard<std::mutex> lk(classMutex); return avoidance_base_; }
 
 	float	 get_parry() { std::lock_guard<std::mutex> lk(classMutex); return parry_; }
 	float	 get_parry_base() { std::lock_guard<std::mutex> lk(classMutex); return parry_base_; }
@@ -796,7 +796,7 @@ struct InfoStruct{
 	void	set_avoidance_display(int16 value) { std::lock_guard<std::mutex> lk(classMutex); avoidance_display_ = value; }
 	void	set_cur_avoidance(float value) { std::lock_guard<std::mutex> lk(classMutex); cur_avoidance_ = value; }
 	void	set_base_avoidance_pct(int16 value) { std::lock_guard<std::mutex> lk(classMutex); base_avoidance_pct_ = value; }
-	void	set_avoidance_base(int16 value) { std::lock_guard<std::mutex> lk(classMutex); avoidance_base_ = value; }
+	void	set_avoidance_base(float value) { std::lock_guard<std::mutex> lk(classMutex); avoidance_base_ = value; }
 	void	set_max_avoidance(int16 value) { std::lock_guard<std::mutex> lk(classMutex); max_avoidance_ = value; }
 	void	set_parry(float value) { std::lock_guard<std::mutex> lk(classMutex); parry_ = value; }
 	void	set_parry_base(float value) { std::lock_guard<std::mutex> lk(classMutex); parry_base_ = value; }
@@ -1142,7 +1142,7 @@ private:
 	int16			avoidance_display_;
 	float			cur_avoidance_;
 	int16			base_avoidance_pct_;
-	int16			avoidance_base_;
+	float			avoidance_base_;
 	int16			max_avoidance_;
 	float			parry_;
 	float			parry_base_;
