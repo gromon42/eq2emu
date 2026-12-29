@@ -4005,7 +4005,8 @@ bool Player::HasLivingHater(bool spawnListLocked) {
 	MHatedBy.lock();
 	for (int32 id : HatedBy) {
 		Spawn* spawn = GetZone()->GetSpawnByID(id, spawnListLocked);
-		if (spawn && spawn->IsNPC() && spawn->Alive()) {
+		// an NPC running back home has dropped the fight
+		if (spawn && spawn->IsNPC() && spawn->Alive() && !((NPC*)spawn)->m_runningBack) {
 			ret = true;
 			break;
 		}
