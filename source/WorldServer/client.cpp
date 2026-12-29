@@ -13444,6 +13444,12 @@ void Client::RefreshSpellInfo() {
 	// stay old after a stat change unless they are sent again. Send each knowledge book spell whose details changed
 	// since the last call. The first call after zone-in only records them: the client has them at those values
 	// (or asks for them), and a spell learned later is recorded the same way.
+	// Clients up to 561 take a spell's full details only once and partial ones after that
+	// (HandleExamineInfoRequest); a second full packet makes the 546 client stop showing that spell's
+	// tooltip until it logs in again, so nothing is sent to them.
+	if (GetVersion() <= 561)
+		return;
+
 	vector<pair<int32, int8>> book = GetPlayer()->GetAdventureSpellBookTiers();
 	int32 sent = 0;
 	for (const auto& entry : book) {
