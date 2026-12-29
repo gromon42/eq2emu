@@ -247,6 +247,14 @@ void PlayerGroup::Disband() {
 	MGroupMembers.releasewritelock();
 }
 
+void PlayerGroup::ReleaseMembersAtExit() {
+	MGroupMembers.writelock();
+	for (GroupMemberInfo* gmi : m_members)
+		safe_delete(gmi);
+	m_members.clear();
+	MGroupMembers.releasewritelock();
+}
+
 void PlayerGroup::SendGroupUpdate(Client* exclude, bool forceRaidUpdate) {
 	bool selfInRaid = IsInRaidGroup(GetID(), false);
 	deque<GroupMemberInfo*>::iterator itr;
@@ -402,8 +410,13 @@ PlayerGroupManager::~PlayerGroupManager() {
 
 	std::unique_lock lock(MGroups);
 	map<int32, PlayerGroup*>::iterator itr;
-	for (itr = m_groups.begin(); itr != m_groups.end(); itr++)
+	for (itr = m_groups.begin(); itr != m_groups.end(); itr++) {
+		// The manager lives in the global World, destroyed at process exit after the zones have deleted every
+		// player and client: drop the member records without calling back into them (Disband would)
+		if (itr->second)
+			itr->second->ReleaseMembersAtExit();
 		safe_delete(itr->second);
+	}
 
 	m_groups.clear();
 }

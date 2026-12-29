@@ -92,6 +92,10 @@ public:
 	/// <summary>Removes all members from the group and destroys the group</summary>
 	void Disband();
 
+	/// <summary>Frees the member records without touching the members or their clients, which may already be
+	/// deleted. Only for the group manager's teardown at process exit.</summary>
+	void ReleaseMembersAtExit();
+
 	/// <summary>Sends updates to all the clients in the group</summary>
 	/// <param name='exclude'>Client to exclude from the update</param>
 	void SendGroupUpdate(Client* exclude = 0, bool forceRaidUpdate = false);
