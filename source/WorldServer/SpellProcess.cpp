@@ -2220,6 +2220,9 @@ void SpellProcess::Interrupted(Entity* caster, Spawn* interruptor, int16 error_c
 	if(caster)
 	{
 		LogWrite(SPELL__DEBUG, 0, "Spell", "'%s' is Interrupting spell of '%s'...", interruptor ? interruptor->GetName() : "unknown", caster->GetName());
+		if (from_movement && !cancel && caster->CastsWithoutInterrupts())
+			return;
+
 		LuaSpell* spell = GetLuaSpell(caster);
 
 		if (spell && ((from_movement && !spell->spell->GetSpellData()->cast_while_moving) || (!from_movement && spell->spell->GetSpellData()->interruptable) ||

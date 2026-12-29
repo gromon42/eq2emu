@@ -417,6 +417,7 @@ void RuleManager::Init()
 	RULE_INIT(R_Spells, UseClassicSpellLevel, "0"); // Uses fractional spell levels (eg. you gain spells inbetween levels).
 	RULE_INIT(R_Spells, HostileSpellResistRoll, "2"); // per target roll before a hostile spell's cast() for its effects (roots, mezzes, stuns, fears, debuffs, taunts); damage still rolls on its own, a target that resists is unaffected, the caster pays power and the normal recast: 0 = off (only SpellDamage rolls), 1 = spells only, 2 = spells and combat arts
 	RULE_INIT(R_Spells, SpellLandChanceByCon, "97,95,90,85,78,70,60"); // base % for a hostile spell to land, by the target's con colour seen by the caster: grey, green, blue, white, yellow, orange, red (NPC casters use the same table)
+	RULE_INIT(R_Spells, NoInterruptFightersBards, "1"); // 1 = player fighters (every fighter subclass) and bards are never interrupted by damage or movement; priests, mages and other scouts use NoInterruptBaseChance; 0 = everyone uses it
 	
 	RULE_INIT(R_Expansion, GlobalExpansionFlag, "0");
 	RULE_INIT(R_Expansion, GlobalHolidayFlag, "0");

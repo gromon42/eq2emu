@@ -1581,6 +1581,8 @@ public:
 	float			CalculateMitigationPercent(int32 mit_to_use, int16 effective_level_attacker, bool for_pvp);
 	void			AddHate(Entity* attacker, sint32 hate, bool ignore_pet_behavior = false);
 	bool			CheckInterruptSpell(Entity* attacker);
+	/// True for a player fighter or bard while R_Spells NoInterruptFightersBards is on: damage and movement never interrupt their casts.
+	bool			CastsWithoutInterrupts();
 	bool			CheckFizzleSpell(LuaSpell* spell);
 	void			KillSpawn(Spawn* dead, int8 type = 0, int8 damage_type = 0, int16 kill_blow_type = 0, bool is_melee_spawn = false);
 	void			HandleDeathExperienceDebt(Spawn* killer);
