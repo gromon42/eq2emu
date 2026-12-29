@@ -205,6 +205,7 @@ enum RuleType {
 	TSXPMultiplier,
 	LowLevelXPBonus,
 	LowLevelXPBonusMaxLevel,
+	OutOfCombatHPRegenMultiplier,
 	WeatherEnabled,
 	WeatherType,
 	MinWeatherSeverity,

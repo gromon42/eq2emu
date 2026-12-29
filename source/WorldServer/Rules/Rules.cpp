@@ -202,6 +202,7 @@ void RuleManager::Init()
 	RULE_INIT(R_Player, TSXPMultiplier, "1.0");
 	RULE_INIT(R_Player, LowLevelXPBonus, "25.0"); // percent of extra adventure experience while at or below LowLevelXPBonusMaxLevel; 0 disables
 	RULE_INIT(R_Player, LowLevelXPBonusMaxLevel, "19");
+	RULE_INIT(R_Player, OutOfCombatHPRegenMultiplier, "1.0"); // multiplies a player's base out-of-combat health regen (before item/spell regen bonuses); 2.0 = +100%; power and combat regen unchanged
 	RULE_INIT(R_Player, MaxAA, "320");
 	RULE_INIT(R_Player, MaxClassAA, "100");
 	RULE_INIT(R_Player, MaxSubclassAA, "100");
