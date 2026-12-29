@@ -5770,6 +5770,9 @@ void ZoneServer::SendDamagePacket(Spawn* attacker, Spawn* victim, int8 type1, in
 				packet->setSubstructDataByName("header", "defender_proxy", client->GetPlayer()->GetIDWithPlayerSpawn(victim));
 				packet->setArrayDataByName("damage_type", damage_type);
 				packet->setArrayDataByName("damage", damage);
+				// the 2006 packet has no crit packet types: a crit is flagged per damage entry (crit_flag 4)
+				if (client->GetVersion() >= 546 && (type1 == DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG || type1 == DAMAGE_PACKET_TYPE_SPELL_CRIT_DMG))
+					packet->setArrayDataByName("crit_flag", 4);
 			}
 
 			if (!attacker)
