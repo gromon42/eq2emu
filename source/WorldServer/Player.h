@@ -630,6 +630,8 @@ public:
 	void	InCombat(bool val, bool range = false);
 	/// True when a living NPC still has this player on its hate list (any encounter, group fights included).
 	bool	HasLivingHater(bool spawnListLocked = false);
+	/// True for a player or a player's pet: targeting one in combat means fighting its target.
+	bool	IsAllyForCombat(Spawn* spawn);
 	void	PrepareIncomingMovementPacket(int32 len, uchar* data, int16 version, bool dead_window_sent = false);
 	uchar*	GetMovementPacketData(){
 		return movement_packet;

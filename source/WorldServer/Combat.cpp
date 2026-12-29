@@ -1677,6 +1677,18 @@ void NPC::ProcessCombat() {
 	MBrain.releasewritelock(__FUNCTION__, __LINE__);
 }
 
+bool Player::IsAllyForCombat(Spawn* spawn) {
+	if (!spawn)
+		return false;
+	if (spawn->IsPlayer())
+		return true;
+	if (spawn->IsNPC() && spawn->IsPet()) {
+		Entity* owner = ((NPC*)spawn)->GetOwner();
+		return owner && owner->IsPlayer();
+	}
+	return false;
+}
+
 void Player::ProcessCombat() {
 	if (GetClient() && (GetClient()->IsZoning() || GetClient()->IsReloadingZone() || !GetClient()->IsReadyForUpdates()))
 		return;
@@ -1690,7 +1702,13 @@ void Player::ProcessCombat() {
 
 	// The fight is over once no living NPC hates us and the target is gone, dead or resetting: a kill by a
 	// group member, pet, DoT or script, a despawn or a leash never reaches this player's combat state otherwise.
-	bool target_done = !Target || !Target->Alive() || (Target->IsNPC() && ((NPC*)Target)->m_runningBack);
+	// With an ally (a player or a player's pet) targeted, auto-attack goes to that ally's target (see below), so
+	// the fight is judged on that target: a healer or buffer who keeps the tank targeted leaves combat too.
+	Spawn* fight_target = Target;
+	if (Target && Target != this && IsAllyForCombat(Target))
+		fight_target = Target->HasTarget() ? Target->GetTarget() : nullptr;
+	bool target_done = !fight_target || fight_target == this || !fight_target->Alive() || !fight_target->IsNPC() ||
+		!fight_target->appearance.attackable || IsAllyForCombat(fight_target) || ((NPC*)fight_target)->m_runningBack;
 	if (target_done && !HasLivingHater(true)) {
 		StopCombat(0);
 		combat_target = 0;
