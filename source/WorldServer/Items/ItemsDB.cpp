@@ -1099,9 +1099,45 @@ void WorldDatabase::LoadItemList(int32 item_id)
 	if(!item_id) {
 		LoadBrokerItemStats();
 		LogWrite(ITEM__DEBUG, 0, "Items", "\tLoaded Broker Item Stat Map Versioning");
+		LogWrite(ITEM__INFO, 0, "Items", "\tLoaded %u Graded Items", LoadItemGrades());
 	}
 
 	LogWrite(ITEM__INFO, 0, "Items", "Loaded %u Total Item%s (took %u seconds)", total, ( total == 1 ) ? "" : "s", Timer::GetUnixTimeStamp() - t_now);
+}
+
+// Loads pigs_item_grades (base_item_id, grade 0..6, item_id) into master_item_list; no table = no grades.
+int32 WorldDatabase::LoadItemGrades()
+{
+	std::map<int32, std::array<int32, 7>> grades;
+	DatabaseResult exists;
+	if (!database_new.Select(&exists, "SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'pigs_item_grades'") || !exists.Next() || exists.GetInt32Str("n") == 0) {
+		master_item_list.SetItemGrades(std::move(grades));
+		return 0;
+	}
+
+	DatabaseResult result;
+	if (!database_new.Select(&result, "SELECT base_item_id, grade, item_id FROM pigs_item_grades")) {
+		LogWrite(ITEM__ERROR, 0, "Items", "Cannot load pigs_item_grades in %s", __FUNCTION__);
+		master_item_list.SetItemGrades(std::move(grades));
+		return 0;
+	}
+
+	while (result.Next()) {
+		int32 base_item_id = result.GetInt32Str("base_item_id");
+		int32 grade = result.GetInt32Str("grade");
+		int32 graded_item_id = result.GetInt32Str("item_id");
+		if (grade > 6 || !base_item_id || !graded_item_id)
+			continue;
+
+		auto inserted = grades.emplace(base_item_id, std::array<int32, 7>{});
+		if (inserted.second)
+			inserted.first->second[3] = base_item_id;
+		inserted.first->second[grade] = graded_item_id;
+	}
+
+	int32 count = grades.size();
+	master_item_list.SetItemGrades(std::move(grades));
+	return count;
 }
 
 int64 WorldDatabase::LoadNextUniqueItemID()

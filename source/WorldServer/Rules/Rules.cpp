@@ -398,6 +398,18 @@ void RuleManager::Init()
 	RULE_INIT(R_Loot, ChestUnlockedTimeTrap, "600"); // time in seconds, 10 minutes by default
 	RULE_INIT(R_Loot, AllowChestUnlockByTrapTime, "1"); // when set to 1 we will allow unlocking the chest to all players after the trap is triggered (or chest is open) and period ChestUnlockedTimeTrap elapsed
 	RULE_INIT(R_Loot, SpellScrollsForLooterClasses, "0"); // 1 = on a kill, swap spell scrolls no looter (killer or group members in the zone) can use for ones from the same loot table they can use
+	RULE_INIT(R_Loot, LootLevelFilter, "1"); // 1 = equipment and spell scrolls drop only when their level is within LootLevelBelow under to LootLevelAbove over the mob level (equipment: required level; scroll: the spell's lowest class level); quest items and other items are not filtered
+	RULE_INIT(R_Loot, LootLevelBelow, "3"); // levels under the mob level an equipment piece or scroll may be
+	RULE_INIT(R_Loot, LootLevelAbove, "1"); // levels over the mob level an equipment piece or scroll may be
+	RULE_INIT(R_Loot, GradeChanceBroken, "5"); // item grades (pigs_item_grades): percent chance of each grade when a graded item drops
+	RULE_INIT(R_Loot, GradeChanceCrude, "15");
+	RULE_INIT(R_Loot, GradeChanceWorn, "20");
+	RULE_INIT(R_Loot, GradeChanceNormal, "35");
+	RULE_INIT(R_Loot, GradeChanceFine, "17");
+	RULE_INIT(R_Loot, GradeChanceSuperior, "7.5");
+	RULE_INIT(R_Loot, GradeChanceExceptional, "0.5");
+	RULE_INIT(R_Loot, GradeHeroicMultiplier, "2"); // heroic mobs (encounter 8 and up): chance of Fine and better grades x this, taken from Normal and lower
+	RULE_INIT(R_Loot, GradeNamedMultiplier, "3"); // named mobs (loot tier above 0): same, used instead of the heroic multiplier
 	RULE_INIT(R_Loot, SkipLootGrayMob, "1");
 	RULE_INIT(R_Loot, LootDistributionTime, "120"); // time in seconds that we allow the group to determine their loot decision (lotto/need/greed/decline).
 	RULE_INIT(R_Loot, LootChanceMultiplier, "1.0"); // multiplies each loot table's lootdrop_probability (capped at 100) for NPCs in the zone

@@ -24,6 +24,7 @@
 #include <vector>
 #include <ctime>
 #include <shared_mutex>
+#include <array>
 #include "../../common/types.h"
 #include "../../common/DataBuffer.h"
 #include "../Commands/Commands.h"
@@ -1144,6 +1145,11 @@ public:
 	vector<Item*>* GetItems(map<string, string> criteria, Client* client_to_map);
 	void AddItem(Item* item);
 	bool IsBag(int32 item_id);
+
+	/* Item grades (pigs_item_grades): base item id -> item id per grade 0..6, grade 3 being the base itself; 0 = no item for that grade. */
+	void SetItemGrades(std::map<int32, std::array<int32, 7>>&& grades);
+	bool HasItemGrades(int32 base_item_id);
+	int32 GetItemGradeID(int32 base_item_id, int8 grade);
 	void RemoveAll();
 	static int64 NextUniqueID();
 	int32 GetItemStatIDByName(std::string name);
@@ -1158,6 +1164,10 @@ public:
 	map<std::string, int32> mappedItemStatsStrings; 
 	map<int32, std::string> mappedItemStatTypeIDs; 
 	std::map<VersionRange*, std::map<int64,int64>> broker_item_map;
+
+private:
+	std::map<int32, std::array<int32, 7>> item_grades;
+	std::shared_mutex MItemGrades;
 };
 class PlayerItemList {
 public:

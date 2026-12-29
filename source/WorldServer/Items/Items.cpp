@@ -888,6 +888,28 @@ ItemStatsValues* MasterItemList::CalculateItemBonuses(Item* item, Entity* entity
 	return 0;
 }
 
+void MasterItemList::SetItemGrades(std::map<int32, std::array<int32, 7>>&& grades){
+	std::unique_lock lock(MItemGrades);
+	item_grades = std::move(grades);
+}
+
+bool MasterItemList::HasItemGrades(int32 base_item_id){
+	std::shared_lock lock(MItemGrades);
+	return item_grades.count(base_item_id) > 0;
+}
+
+int32 MasterItemList::GetItemGradeID(int32 base_item_id, int8 grade){
+	if(grade > 6)
+		return 0;
+
+	std::shared_lock lock(MItemGrades);
+	auto itr = item_grades.find(base_item_id);
+	if(itr == item_grades.end())
+		return 0;
+
+	return itr->second[grade];
+}
+
 void MasterItemList::RemoveAll(){
 	map<int32,Item*>::iterator iter;
 	for(iter = items.begin();iter != items.end(); iter++){
