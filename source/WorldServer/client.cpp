@@ -10914,6 +10914,50 @@ void Client::SendWaypoints() {
 	}
 }
 
+bool Client::IsGroupMemberInZone(Spawn* spawn) {
+	if (!spawn || !spawn->IsPlayer() || spawn == GetPlayer() || spawn->GetZone() != GetPlayer()->GetZone())
+		return false;
+
+	GroupMemberInfo* gmi = GetPlayer()->GetGroupMemberInfo();
+	if (!gmi || gmi->group_id == 0)
+		return false;
+
+	return world.GetGroupManager()->IsInGroup(gmi->group_id, (Entity*)spawn);
+}
+
+bool Client::GetGroupMemberLocation(const char* name, string& found_name, float& x, float& y, float& z, float& y_offset) {
+	GroupMemberInfo* gmi = GetPlayer()->GetGroupMemberInfo();
+	if (!name || !name[0] || !gmi || gmi->group_id == 0)
+		return false;
+
+	bool found = false;
+	world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
+	PlayerGroup* group = world.GetGroupManager()->GetGroup(gmi->group_id);
+	if (group) {
+		group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+		deque<GroupMemberInfo*>* members = group->GetMembers();
+		for (GroupMemberInfo* member_info : *members) {
+			Entity* member = member_info ? member_info->member : nullptr;
+			if (!member || !member->IsPlayer() || member == GetPlayer() || member->GetZone() != GetPlayer()->GetZone())
+				continue;
+			if (strcasecmp(member->GetName(), name) != 0)
+				continue;
+
+			found_name = member->GetName();
+			x = member->GetX();
+			y = member->GetY();
+			z = member->GetZ();
+			y_offset = member->GetYOffset();
+			found = true;
+			break;
+		}
+		group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+	}
+	world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
+
+	return found;
+}
+
 void Client::SelectWaypoint(int32 id) {
 	string found_name = "";
 	map<string, WaypointInfo>::iterator itr;

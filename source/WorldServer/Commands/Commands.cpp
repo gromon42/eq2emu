@@ -2498,11 +2498,29 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 				if (!client->ShowPathToTarget(atof(sep->arg[0]), atof(sep->arg[1]), atof(sep->arg[2]), 0))
 					client->Message(CHANNEL_COLOR_RED, "Invalid coordinates given");
 			}
+			else if ((!sep || !sep->arg[0][0]) && cmdTarget && cmdTarget != client->GetPlayer() && client->IsGroupMemberInZone(cmdTarget)) {
+				// a group member targeted (e.g. by clicking their name in the group window): show the way to them
+				if (client->ShowPathToTarget(cmdTarget))
+					client->Message(CHANNEL_COLOR_YELLOW, "Showing the way to %s.", cmdTarget->GetName());
+				else
+					client->Message(CHANNEL_COLOR_RED, "No path found to %s.", cmdTarget->GetName());
+			}
 			else if ( client->GetAdminStatus() > 100 && cmdTarget ) {
 				if (!client->ShowPathToTarget(cmdTarget->GetX(), cmdTarget->GetY(), cmdTarget->GetZ(), 0))
 					client->Message(CHANNEL_COLOR_RED, "Invalid coordinates given");
 			}
-			else if(sep && sep->arg[0]) {
+			else if (sep && sep->arg[0][0] && !sep->IsNumber(0) && !strchr(sep->argplus[0], ',')) {
+				// /waypoint <name>: a group member in this zone
+				float x = 0, y = 0, z = 0, y_offset = 0;
+				string member_name;
+				if (!client->GetGroupMemberLocation(sep->arg[0], member_name, x, y, z, y_offset))
+					client->Message(CHANNEL_COLOR_RED, "%s is not a member of your group in this zone.", sep->arg[0]);
+				else if (client->ShowPathToTarget(x, y, z, y_offset))
+					client->Message(CHANNEL_COLOR_YELLOW, "Showing the way to %s.", member_name.c_str());
+				else
+					client->Message(CHANNEL_COLOR_RED, "No path found to %s.", member_name.c_str());
+			}
+			else if(sep && sep->arg[0][0]) {
 				// Create a stringstream object
 				std::stringstream ss(sep->argplus[0]);
 				float x,y,z;
@@ -2517,7 +2535,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 				}
 			}
 			else {
-				client->Message(CHANNEL_COLOR_YELLOW, "Usage: /waypoint x y z");
+				client->Message(CHANNEL_COLOR_YELLOW, "Usage: /waypoint x y z, /waypoint <group member>, or /waypoint with a group member targeted");
 			}
 			break;
 		}

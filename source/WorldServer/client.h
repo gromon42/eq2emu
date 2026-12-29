@@ -625,6 +625,11 @@ public:
 		}
 	}
 	void SelectWaypoint(int32 id);
+	/// True when spawn is another player of this client's group, in the same zone.
+	bool IsGroupMemberInZone(Spawn* spawn);
+	/// Finds a member of this client's group in the same zone by name (case-insensitive, whole name) and gives
+	/// their name and position. False when there is no such member.
+	bool GetGroupMemberLocation(const char* name, string& found_name, float& x, float& y, float& z, float& y_offset);
 	void ClearWaypoint();
 	bool ShowPathToTarget(float x, float y, float z, float y_offset);
 	bool ShowPathToTarget(Spawn* spawn);
