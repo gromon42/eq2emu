@@ -581,6 +581,8 @@ public:
 	void RemoveSkillFromDB(Skill* skill, bool save = false);
 	void AddSpellBookEntry(int32 spell_id, int8 tier, sint32 slot, int32 type, int32 timer, bool save_needed = false);
 	SpellBookEntry* GetSpellBookSpell(int32 spell_id);
+	/// <summary>Spell id and tier of every spell, combat art and ability shown in the knowledge book (no tradeskill or hidden entries)</summary>
+	vector<pair<int32, int8>> GetAdventureSpellBookTiers();
 	vector<SpellBookEntry*>* GetSpellsSaveNeeded();
 	sint32 GetFreeSpellBookSlot(int32 type);
 	/// <summary>Get a vector of spell ids for all spells in the spell book for the given skill</summary>

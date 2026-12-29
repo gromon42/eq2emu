@@ -1951,6 +1951,10 @@ void Entity::CalculateBonuses(){
 		AddChangedZoneSpawn();
 	}
 	safe_delete(values);
+
+	// spell and combat art numbers depend on these stats
+	if(IsPlayer() && ((Player*)this)->GetClient())
+		((Player*)this)->GetClient()->QueueSpellInfoRefresh();
 }
 
 // Stat effects stop at StatCapPerLevel * effective level + StatCapBase (7 * level + 20 in 2005-2006).
