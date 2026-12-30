@@ -1982,7 +1982,12 @@ float Entity::GetStatDamageBonus(float stat_value) {
 
 float Entity::CalculateLevelStatBonus(int16 stat_value) {
 	int16 effective_level = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
-	float result = (log10f(effective_level * stat_value) / 50.0f); // todo: break this down by stat type and give independent modifiers
+	// a zero stat or level (NPCs without the stat) gives no bonus: log10f(0) is -inf, which zeroed NPC spell damage
+	float level_stat = (float)effective_level * (float)stat_value;
+	if(level_stat < 1.0f)
+		return 0.0f;
+
+	float result = (log10f(level_stat) / 50.0f); // todo: break this down by stat type and give independent modifiers
 	return result;
 }
 
