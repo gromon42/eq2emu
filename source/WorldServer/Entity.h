@@ -1567,7 +1567,12 @@ public:
 	float	stat_growth[5] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f}; // per ITEM_STAT_STR..ITEM_STAT_INT, set in CalculateBonuses
 	virtual Skill*	GetSkillByName(const char* name, bool check_update = false);
 	virtual Skill*	GetSkillByID(int32 id, bool check_update = false);
-	bool			AttackAllowed(Entity* target, float distance = 0, bool range_attack = false);
+	/// npc_rule false skips NPCMayHarm, for callers that start an NPC-vs-NPC fight on purpose (/yell guards).
+	bool			AttackAllowed(Entity* target, float distance = 0, bool range_attack = false, bool npc_rule = true);
+	/// NPC-vs-NPC rule: an NPC may damage, debuff or aggro another NPC only when their factions are hostile, when
+	/// either one is a player's (or bot's) pet or charm, or when this NPC already hates the target (faction aggro,
+	/// /yell guards, scripted AddHate, a linked encounter). True whenever either side is not an NPC.
+	bool			NPCMayHarm(Entity* target);
 	Item*			GetAmmoFromSlot(bool is_ammo, bool is_thrown);
 	bool			PrimaryWeaponReady();
 	bool			SecondaryWeaponReady();
