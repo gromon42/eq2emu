@@ -142,6 +142,9 @@ struct LuaSpell{
 	// set by SpellProcess::DeleteActiveSpell, which frees the spell 10 s later: from then on it must not go back into
 	// the active spell list or onto anyone's effects (a cast() that kills its own caster deletes the spell mid-cast)
 	std::atomic<bool> deleted{false};
+	// SpellProcess::ChargeUpkeep: time (Timer::GetCurrentTime2) of the next hp/power upkeep charge, 0 = not scheduled yet,
+	// 0xFFFFFFFF = the caster could not pay and the spell is being cancelled
+	int32			next_upkeep_time = 0;
 	
 	std::unordered_set<std::string> modified_fields; 
 	mutable std::shared_mutex spell_modify_mutex;

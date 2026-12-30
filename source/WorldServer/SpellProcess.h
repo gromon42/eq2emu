@@ -210,6 +210,10 @@ public:
 	/// <returns>True if the caster had enough hp</returns>
 	bool TakeHP(LuaSpell* spell, int32 custom_hp_req = 0); 
 
+	/// <summary>Charges a player's maintained spell its hp/power upkeep every R_Spells UpkeepInterval ms; cancels it when the caster can't pay</summary>
+	/// <param name='spell'>Active LuaSpell (LuaSpell contains the caster)</param>
+	void ChargeUpkeep(LuaSpell* spell);
+
 	/// <summary>Check to see if the caster has enough hp to cast the spell</summary>
 	/// <param name='spell'>LuaSpell to check (LuaSpell contains the caster)</param>
 	/// <returns>True if the caster had enough hp</returns>

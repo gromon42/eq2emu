@@ -186,6 +186,7 @@ void SpellProcess::Process(){
 		vector<Spawn*>::iterator remove_target_itr;
 		while(itr.Next()){
 			spell = itr->value;
+			ChargeUpkeep(spell);
 			if (!spell->spell->GetSpellData()->duration_until_cancel && spell->timer.Check()){
 				spell->num_calls++;
 				int64 tick_ms = (int64)spell->spell->GetSpellData()->call_frequency * 100;
@@ -952,6 +953,79 @@ bool SpellProcess::TakeHP(LuaSpell* spell, int32 custom_hp_req) {
      } 
    } 
    return false; 
+}
+
+void SpellProcess::ChargeUpkeep(LuaSpell* spell) {
+	if (!spell || !spell->spell || spell->deleted || spell->next_upkeep_time == 0xFFFFFFFF)
+		return;
+
+	SpellData* data = spell->spell->GetSpellData();
+	if (!data || data->not_maintained || (data->hp_upkeep == 0 && data->power_upkeep == 0))
+		return;
+
+	// players only: NPC spell AI is tuned without upkeep
+	Entity* caster = spell->caster;
+	if (!caster || !caster->IsPlayer() || !caster->Alive())
+		return;
+
+	int32 interval = rule_manager.GetGlobalRule(R_Spells, UpkeepInterval)->GetInt32();
+	if (interval == 0)
+		return;
+
+	int32 now = Timer::GetCurrentTime2();
+	if (spell->next_upkeep_time == 0) {
+		// the cast paid its own cost: the first upkeep is one interval later
+		spell->next_upkeep_time = now + interval;
+		if (spell->next_upkeep_time == 0 || spell->next_upkeep_time == 0xFFFFFFFF)
+			spell->next_upkeep_time = 1;
+		return;
+	}
+	// signed differences: the ms clock is a 32-bit value that wraps
+	if ((sint32)(now - spell->next_upkeep_time) < 0)
+		return;
+
+	spell->next_upkeep_time += interval;
+	if ((sint32)(spell->next_upkeep_time - now) <= 0)
+		spell->next_upkeep_time = now + interval;
+	if (spell->next_upkeep_time == 0 || spell->next_upkeep_time == 0xFFFFFFFF)
+		spell->next_upkeep_time = 1;
+
+	bool can_pay = true;
+	sint32 power = caster->GetPower();
+	sint32 hp = caster->GetHP();
+	if (data->power_upkeep > 0 && power < data->power_upkeep)
+		can_pay = false;
+
+	// health upkeep never kills: it stops at 1 HP and the spell ends
+	if (data->hp_upkeep > 0 && hp <= data->hp_upkeep) {
+		if (hp > 1)
+			caster->SetHP(1);
+		can_pay = false;
+	}
+
+	if (can_pay) {
+		if (data->power_upkeep > 0)
+			caster->SetPower(power - data->power_upkeep);
+		if (data->hp_upkeep > 0)
+			caster->SetHP(hp - data->hp_upkeep);
+	}
+
+	if (caster->GetZone())
+		caster->GetZone()->TriggerCharSheetTimer();
+
+	if (can_pay)
+		return;
+
+	spell->next_upkeep_time = 0xFFFFFFFF;
+	Client* client = ((Player*)caster)->GetClient();
+	if (client) {
+		if (data->power_upkeep > 0 && power < data->power_upkeep)
+			client->Message(CHANNEL_COLOR_RED, "Vous n'avez plus assez de puissance pour maintenir %s.", spell->spell->GetName());
+		else
+			client->Message(CHANNEL_COLOR_RED, "Vous n'avez plus assez de santé pour maintenir %s.", spell->spell->GetName());
+	}
+	LogWrite(SPELL__DEBUG, 0, "Spell", "%s can't pay the upkeep of %s (hp %i/%i, power %i/%i): cancelled.", caster->GetName(), spell->spell->GetName(), hp, data->hp_upkeep, power, data->power_upkeep);
+	AddSpellCancel(spell);
 }
 
 bool SpellProcess::CheckConcentration(LuaSpell* spell) {
