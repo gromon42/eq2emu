@@ -1866,6 +1866,10 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		//cancel stealth effects on cast
 		if(caster->IsStealthed() || caster->IsInvis())
 			caster->CancelAllStealth();
+
+		// any cast or art of the feigner's own ends a feign (a side cast from a script does not)
+		if(!lua_spell->script_cast && caster->IsFeignDown())
+			caster->BreakFeign();
 		
 		if(!lua_spell->script_cast && caster && caster->IsEntity() && caster->CheckFizzleSpell(lua_spell))
 		{

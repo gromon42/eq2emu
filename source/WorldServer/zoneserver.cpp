@@ -946,6 +946,9 @@ void ZoneServer::RepopSpawns(Client* client, Spawn* in_spawn){
 bool ZoneServer::AggroVictim(NPC* npc, Spawn* victim, Client* client)
 {
 	bool isEntity = victim->IsEntity();
+	// a successful feign: neither this NPC nor its encounter links pick the victim up
+	if (isEntity && ((Entity*)victim)->IsFeigned())
+		return false;
 	if(isEntity && !npc->AttackAllowed((Entity*)victim))
 		return false;
 	
@@ -980,6 +983,10 @@ bool ZoneServer::AggroVictim(NPC* npc, Spawn* victim, Client* client)
 
 bool ZoneServer::CheckNPCAttacks(NPC* npc, Spawn* victim, Client* client){
 	if(!npc || !victim)
+		return true;
+
+	// proximity aggro skips a feigned victim
+	if (victim->IsEntity() && ((Entity*)victim)->IsFeigned())
 		return true;
 
 	if (client) {

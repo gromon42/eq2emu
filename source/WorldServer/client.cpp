@@ -2157,15 +2157,19 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 			if (app->pBuffer[0] == 0xFF)
 				offset += 2;
 			if (app->size > offset) {
-				if (player->IsCasting()) {
+				if (player->IsCasting() || player->IsFeignDown()) {
 					float distance = 0;
 					float x = player->GetX();
 					float y = player->GetY();
 					float z = player->GetZ();
 					player->PrepareIncomingMovementPacket(app->size - offset, app->pBuffer + offset, version, dead_window_sent);
 					distance = player->GetDistance(x, y, z, false);
-					if (distance > .5)
-						current_zone->Interrupted(player, 0, SPELL_ERROR_INTERRUPTED, false, true);
+					if (distance > .5) {
+						if (player->IsCasting())
+							current_zone->Interrupted(player, 0, SPELL_ERROR_INTERRUPTED, false, true);
+						// moving ends a feign
+						player->BreakFeign();
+					}
 				}
 				else
 					player->PrepareIncomingMovementPacket(app->size - offset, app->pBuffer + offset, version, dead_window_sent);
@@ -2198,6 +2202,12 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 			Disconnect();
 		break;
 	}
+	case OP_CancelledFeignMsg: {
+		// the client stops feigning (546: opcode 190); the payload is not read
+		LogWrite(OPCODE__DEBUG, 1, "Opcode", "Opcode 0x%X (%i): OP_CancelledFeignMsg", opcode, opcode);
+		player->BreakFeign();
+		break;
+	}
 	case OP_CancelSpellCast: {
 		LogWrite(OPCODE__DEBUG, 1, "Opcode", "Opcode 0x%X (%i): OP_CancelSpellCast", opcode, opcode);
 		current_zone->Interrupted(player, 0, 0, true);
@@ -2210,15 +2220,19 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 		if (app->pBuffer[0] == 0xFF)
 			offset += 2;
 		if (app->size > offset) {
-			if (player->IsCasting()) {
+			if (player->IsCasting() || player->IsFeignDown()) {
 				float distance = 0;
 				float x = player->GetX();
 				float y = player->GetY();
 				float z = player->GetZ();
 				player->PrepareIncomingMovementPacket(app->size - offset, app->pBuffer + offset, version, dead_window_sent);
 				distance = player->GetDistance(x, y, z, false);
-				if (distance > .5)
-					current_zone->Interrupted(player, 0, SPELL_ERROR_INTERRUPTED, false, true);
+				if (distance > .5) {
+					if (player->IsCasting())
+						current_zone->Interrupted(player, 0, SPELL_ERROR_INTERRUPTED, false, true);
+					// moving ends a feign
+					player->BreakFeign();
+				}
 			}
 			else
 				player->PrepareIncomingMovementPacket(app->size - offset, app->pBuffer + offset, version, dead_window_sent);
@@ -5178,6 +5192,9 @@ void Client::Zone(ZoneChangeDetails* new_zone, ZoneServer* opt_zone, bool set_co
 	Save();
 	
 	GetPlayer()->SetSaveSpellEffects(true);
+
+	// a feign ends on zoning (its spell was left out of the save above, and goes with the zone's spells)
+	GetPlayer()->ClearFeign();
 
 	ResetSendMail();
 	// Remove players pet from zone if there is one
