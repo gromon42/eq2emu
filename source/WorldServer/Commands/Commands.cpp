@@ -8620,8 +8620,6 @@ void Commands::Command_Pet(Client* client, Seperator* sep)
 			client->GetPlayer()->GetCharmedPet()->ClearRunningLocations();
 			client->GetPlayer()->GetCharmedPet()->StopMovement();
 		}
-		client->GetPlayer()->GetInfoStruct()->set_pet_behavior(0);
-		client->GetPlayer()->SetCharSheetChanged(true);
 	}
 	else if (strcmp(sep->arg[0], "attack") == 0) {
 		if (client->GetPlayer()->HasTarget() && client->GetPlayer()->GetTarget()->IsEntity()) {

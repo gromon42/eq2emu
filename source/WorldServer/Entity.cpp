@@ -2457,8 +2457,10 @@ void Entity::DismissPet(Entity* pet, bool from_death, bool spawnListLocked) {
 			// set the pet flag to false, owner to 0, and give the mob its old brain back
 			pet->SetPet(false);
 			pet->SetOwner(0);
-			if(pet->IsNPC())
+			if(pet->IsNPC()) {
+				((NPC*)pet)->RestorePreCharmState();
 				((NPC*)pet)->SetBrain(new Brain((NPC*)pet));
+			}
 
 			pet->SetDismissing(false);
 		}

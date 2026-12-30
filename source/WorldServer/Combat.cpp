@@ -349,10 +349,10 @@ void Entity::MeleeAttack(Spawn* victim, float distance, bool primary, bool multi
 		if (AddHate) {
 			pet = ((Entity*)victim)->GetPet();
 			if (pet)
-				pet->AddHate(this, 1);
+				pet->AddHate(this, 1, true);
 			pet = ((Entity*)victim)->GetCharmedPet();
 			if (pet)
-				pet->AddHate(this, 1);
+				pet->AddHate(this, 1, true);
 		}
 	}
 }
@@ -432,10 +432,10 @@ bool Entity::RangeAttack(Spawn* victim, float distance, Item* weapon, Item* ammo
 				if (AddHate) {
 					pet = ((Entity*)victim)->GetPet();
 					if (pet)
-						pet->AddHate(this, 1);
+						pet->AddHate(this, 1, true);
 					pet = ((Entity*)victim)->GetCharmedPet();
 					if (pet)
-						pet->AddHate(this, 1);
+						pet->AddHate(this, 1, true);
 				}
 			}
 			// Check Ranged attack proc
@@ -589,10 +589,10 @@ bool Entity::SpellAttack(Spawn* victim, float distance, LuaSpell* luaspell, int8
 		if (AddHate) {
 			pet = ((Entity*)victim)->GetPet();
 			if (pet)
-				pet->AddHate(this, 1);
+				pet->AddHate(this, 1, true);
 			pet = ((Entity*)victim)->GetCharmedPet();
 			if (pet)
-				pet->AddHate(this, 1);
+				pet->AddHate(this, 1, true);
 		}
 	}
 
@@ -641,10 +641,10 @@ bool Entity::ProcAttack(Spawn* victim, int8 damage_type, int32 low_damage, int32
 		if (AddHate) {
 			pet = ((Entity*)victim)->GetPet();
 			if (pet)
-				pet->AddHate(this, 1);
+				pet->AddHate(this, 1, true);
 			pet = ((Entity*)victim)->GetCharmedPet();
 			if (pet)
-				pet->AddHate(this, 1);
+				pet->AddHate(this, 1, true);
 		}
 	}
 
