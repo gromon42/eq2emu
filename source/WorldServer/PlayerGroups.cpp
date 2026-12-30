@@ -1125,8 +1125,10 @@ void PlayerGroupManager::UpdateGroupBuffs() {
 
 				spell = luaspell->spell;
 
+				// raid-wide spells keep the raid targets chosen at cast (SpellProcess::GetSpellTargets): this pass only sees the caster's group
 				if (spell && spell->GetSpellData()->group_spell && spell->GetSpellData()->friendly_spell &&
-					(spell->GetSpellData()->target_type == SPELL_TARGET_GROUP_AE || spell->GetSpellData()->target_type == SPELL_TARGET_RAID_AE)) {
+					(spell->GetSpellData()->target_type == SPELL_TARGET_GROUP_AE ||
+					(spell->GetSpellData()->target_type == SPELL_TARGET_RAID_AE && spell->GetSpellData()->icon_backdrop == 316))) {
 					luaspell->ClearCharTargets();
 					for (target_itr = group->GetMembers()->begin(); target_itr != group->GetMembers()->end(); target_itr++) {
 						group_member = (*target_itr)->member;
