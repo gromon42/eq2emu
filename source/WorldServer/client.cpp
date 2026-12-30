@@ -5712,6 +5712,7 @@ bool Client::ChangeLevel(int16 old_level, int16 new_level, int32 xp_earned) {
 	player_skills->SetSkillCapsByType(SKILL_TYPE_SPELLCASTING, new_skill_cap);
 	player_skills->SetSkillCapsByType(SKILL_TYPE_AVOIDANCE, new_skill_cap);
 	player_skills->SetSkillCapsByType(SKILL_TYPE_WEAPONRY, new_skill_cap);
+	player_skills->SetUntypedSkills(new_skill_cap);
 
 	if (new_level > player->GetTSLevel())
 		player_skills->SetSkillCapsByType(SKILL_TYPE_HARVESTING, new_skill_cap);
