@@ -1047,6 +1047,11 @@ float Entity::GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua
 		resist_adj = std::clamp((usual - lua_spell->spell->GetSpellData()->resistibility) * 20.0f, -3.0f, 3.0f);
 	}
 
+	// the spell tier's hit bonus, a fraction (0.20 = +20 points): spells "difficult to resist" such as Harm Touch
+	float hit_bonus = 0.0f;
+	if(lua_spell && lua_spell->spell)
+		hit_bonus = std::clamp(lua_spell->spell->GetSpellData()->hit_bonus, 0.0f, 1.0f) * 100.0f;
+
 	// mastery skill (Subjugation, Disruption, Ordination, Aggression) against Spell Avoidance, each compared with
 	// 5 x level, the cap a level appropriate character has; a caster without the skill (NPCs) counts as capped
 	float mastery = 5.0f * caster_level;
@@ -1070,9 +1075,9 @@ float Entity::GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua
 	float type_resist = victim->GetDamageTypeResist(damage_type);
 	float resist_stat_adj = -std::clamp(type_resist / (2.0f * victim_level), 0.0f, 10.0f);
 
-	float land = std::clamp(chance + resist_adj + skill_adj + resist_stat_adj + bonus, 5.0f, 98.0f);
-	LogWrite(COMBAT__DEBUG, 9, "Combat", "SpellLand: %s -> %s, con %u base %.1f, resistibility %.1f, skill %.1f (mastery %.0f, avoidance %.0f), resist %.1f (%.0f), land %.1f",
-		GetName(), victim->GetName(), con, chance, resist_adj, skill_adj, mastery, avoidance, resist_stat_adj, type_resist, land);
+	float land = std::clamp(chance + resist_adj + hit_bonus + skill_adj + resist_stat_adj + bonus, 5.0f, 98.0f);
+	LogWrite(COMBAT__DEBUG, 9, "Combat", "SpellLand: %s -> %s, con %u base %.1f, resistibility %.1f, hit bonus %.1f, skill %.1f (mastery %.0f, avoidance %.0f), resist %.1f (%.0f), land %.1f",
+		GetName(), victim->GetName(), con, chance, resist_adj, hit_bonus, skill_adj, mastery, avoidance, resist_stat_adj, type_resist, land);
 	return land;
 }
 
