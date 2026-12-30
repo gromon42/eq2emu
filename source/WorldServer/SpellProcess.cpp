@@ -36,6 +36,11 @@ namespace {
 
 	std::mutex casting_without_timer_mutex;
 	std::map<Entity*, int32> casting_without_timer;
+
+	// players in the ability recovery that follows a completed cast (SpellProcess::StartRecovery): when it ends,
+	// as Timer::GetCurrentTime2. Only compared by address, never dereferenced.
+	std::mutex recovering_until_mutex;
+	std::map<Entity*, int32> recovering_until;
 }
 
 extern MasterSpellList master_spell_list;
@@ -279,7 +284,7 @@ void SpellProcess::Process(){
 		MutexMap<Entity*, Spell*>::iterator itr = spell_que.begin();
 		while(itr.Next()){
 			// IsReady checks the casting flag first, and resets it when no cast is in progress
-			if(IsReady(itr->second, itr->first)){
+			if(IsReady(itr->second, itr->first) && !IsRecovering(itr->first)){
 				RemoveSpellFromQueue(itr->second, itr->first);
 				ProcessSpell(itr->first->GetZone(), itr->second, itr->first, itr->first->GetTarget());
 			}
@@ -391,6 +396,45 @@ bool SpellProcess::IsReady(Spell* spell, Entity* caster){
 	}
 	return ret;
 }
+void SpellProcess::StartRecovery(LuaSpell* spell) {
+	if (!spell || !spell->spell || !spell->caster || !spell->caster->IsPlayer() || spell->script_cast)
+		return;
+
+	SpellData* data = spell->spell->GetSpellData();
+	if (!data || data->recovery <= 0.0f || data->spell_book_type == SPELL_BOOK_TYPE_TRADESKILL)
+		return;
+
+	// recovery is in tenths of a second; ABILITYRECOVERYSPEED (663) is a percentage that shortens it
+	float factor = 1.0f - (spell->caster->GetInfoStruct()->get_recovery_speed() / 100.0f);
+	if (factor < 0.0f)
+		factor = 0.0f;
+	else if (factor > 2.0f)
+		factor = 2.0f;
+
+	int32 recovery_ms = (int32)(data->recovery * 100.0f * factor);
+	if (recovery_ms == 0)
+		return;
+
+	std::lock_guard<std::mutex> guard(recovering_until_mutex);
+	recovering_until[spell->caster] = Timer::GetCurrentTime2() + recovery_ms;
+}
+
+bool SpellProcess::IsRecovering(Entity* caster) {
+	if (!caster)
+		return false;
+
+	std::lock_guard<std::mutex> guard(recovering_until_mutex);
+	auto itr = recovering_until.find(caster);
+	if (itr == recovering_until.end())
+		return false;
+
+	if ((sint32)(Timer::GetCurrentTime2() - itr->second) >= 0) {
+		recovering_until.erase(itr);
+		return false;
+	}
+	return true;
+}
+
 void SpellProcess::CheckRecast(Spell* spell, Entity* caster, float timer_override, bool check_linked_timers) {
 	if(spell && caster && spell->GetSpellData()->recast > 0.0f){
 		RecastTimer* timer = new RecastTimer;
@@ -2143,8 +2187,11 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 	if (spell->spell->GetSpellData()->friendly_spell == 1 && spell->initial_target)
 		spell->caster->CheckProcs(PROC_TYPE_BENEFICIAL, spell->caster->GetZone()->GetSpawnByID(spell->initial_target));
 
-	if (!passive)
+	if (!passive) {
+		// only a completed cast (landed or resisted) starts recovery: interrupted and failed casts return earlier
+		StartRecovery(spell);
 		SendFinishedCast(spell, client);
+	}
 
 	return true;
 }
@@ -2314,6 +2361,10 @@ void SpellProcess::RemoveSpellTimersFromSpawn(Spawn* spawn, bool remove_all, boo
 	if(spawn->IsEntity()) {
 		std::lock_guard<std::mutex> guard(casting_without_timer_mutex);
 		casting_without_timer.erase((Entity*)spawn);
+	}
+	if(remove_all && spawn->IsEntity()) {
+		std::lock_guard<std::mutex> guard(recovering_until_mutex);
+		recovering_until.erase((Entity*)spawn);
 	}
 	if(remove_all){				
 		LuaSpell* spell = 0;
