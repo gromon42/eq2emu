@@ -2354,10 +2354,16 @@ void Item::serialize(PacketStruct* packet, bool show_name, Player* player, int16
 		switch(generic_info.item_type){
 			case ITEM_TYPE_WEAPON:{
 				if(weapon_info){
+					// "Your Damage" (damage 1) is what this player hits for, as Entity::ChangePrimaryWeapon computes it
+					// (strength bonus left out); the stored dmg_low/dmg_high can even sit below the base damage
+					int32 your_damage_low = weapon_info->damage_low1;
+					int32 your_damage_high = weapon_info->damage_high1;
+					player->GetWeaponDamage(this, &your_damage_low, &your_damage_high);
+
 					if (client->GetVersion() < 373) {
 						packet->setSubstructDataByName("details", "wield_type", weapon_info->wield_type);
-						packet->setSubstructDataByName("details", "damage_low1", weapon_info->damage_low1);
-						packet->setSubstructDataByName("details", "damage_high1", weapon_info->damage_high1);
+						packet->setSubstructDataByName("details", "damage_low1", your_damage_low);
+						packet->setSubstructDataByName("details", "damage_high1", your_damage_high);
 						packet->setSubstructDataByName("details", "damage_low2", weapon_info->damage_low2);
 						packet->setSubstructDataByName("details", "damage_high2", weapon_info->damage_high2);
 						packet->setSubstructDataByName("details", "damage_type", weapon_type);
@@ -2365,8 +2371,8 @@ void Item::serialize(PacketStruct* packet, bool show_name, Player* player, int16
 					}
 					else {
 						packet->setDataByName("wield_type", weapon_info->wield_type);
-						packet->setDataByName("damage_low1", weapon_info->damage_low1);
-						packet->setDataByName("damage_high1", weapon_info->damage_high1);
+						packet->setDataByName("damage_low1", your_damage_low);
+						packet->setDataByName("damage_high1", your_damage_high);
 						packet->setDataByName("damage_low2", weapon_info->damage_low2);
 						packet->setDataByName("damage_high2", weapon_info->damage_high2);
 						packet->setDataByName("damage_low3", weapon_info->damage_low3);
