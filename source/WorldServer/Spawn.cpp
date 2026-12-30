@@ -3542,7 +3542,7 @@ void Spawn::RunToLocation(float x, float y, float z, float following_x, float fo
 		return;
 	}
 	
-	if(!IsWidget() && (!EngagedInCombat() || GetDistance(GetTarget()) > rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxCombatRange)->GetFloat()))
+	if(!IsWidget() && (!EngagedInCombat() || (IsEntity() && ((Entity*)this)->IsFeared()) || GetDistance(GetTarget()) > rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxCombatRange)->GetFloat()))
 		FaceTarget(x, z);
 	SetPos(&appearance.pos.X2, x, false);
 	SetPos(&appearance.pos.Z2, z, false);
@@ -4577,14 +4577,8 @@ bool Spawn::CheckLoS(glm::vec3 myloc, glm::vec3 oloc)
 
 void Spawn::CalculateNewFearpoint()
 {
-	if (GetZone() && GetZone()->pathing) {
-		auto Node = zone->pathing->GetRandomLocation(glm::vec3(GetX(), GetZ(), GetY()));
-		if (Node.x != 0.0f || Node.y != 0.0f || Node.z != 0.0f) {
-			AddRunningLocation(Node.x, Node.y, Node.z, GetSpeed(), 0, true, true, "", true);
-			return;
-		}
-	}
-
+	// always a nearby point away from the fear, checked against the zone map: the navmesh's random location
+	// could be anywhere in the zone, far past the leash
 	CalculateFearpointWithoutNavmesh();
 }
 
@@ -4593,25 +4587,75 @@ void Spawn::CalculateFearpointWithoutNavmesh()
 	const float pi = 3.14159265358979323846f;
 	const float max_climb = 6.0f;
 
-	// run away from whoever this spawn is fighting; with nobody, any direction
+	NPC::FleeState flee;
+	if (IsNPC()) {
+		flee = ((NPC*)this)->GetFleeState();
+		if (flee.retry_at > Timer::GetCurrentTime2())
+			return;
+	}
+
+	// run away from the fear's source (or whoever this spawn is fighting); with neither, any direction
 	float away = MakeRandomFloat(0.0f, 2.0f * pi);
-	Spawn* threat = GetTarget();
-	if (threat && threat != this) {
-		float dx = GetX() - threat->GetX();
-		float dz = GetZ() - threat->GetZ();
+	float from_x = 0.0f, from_z = 0.0f;
+	bool has_from = false;
+	if (flee.from_set) {
+		from_x = flee.from_x;
+		from_z = flee.from_z;
+		has_from = true;
+	}
+	else {
+		Spawn* threat = GetTarget();
+		if (threat && threat != this) {
+			from_x = threat->GetX();
+			from_z = threat->GetZ();
+			has_from = true;
+		}
+	}
+	if (has_from) {
+		float dx = GetX() - from_x;
+		float dz = GetZ() - from_z;
 		if (dx != 0.0f || dz != 0.0f)
 			away = atan2(dz, dx);
 	}
 
+	// stay within half the max chase distance of the anchor, so a fear alone never leashes the NPC or takes it
+	// across the zone; already past that (pulled far), a point is only taken if it gets no farther from the anchor
+	float leash = MAX_CHASE_DISTANCE;
+	if (IsEntity() && ((Entity*)this)->GetInfoStruct()->get_max_chase_distance() > 0.0f)
+		leash = ((Entity*)this)->GetInfoStruct()->get_max_chase_distance();
+	else if (rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxChaseDistance)->GetFloat() > 0.0f)
+		leash = rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxChaseDistance)->GetFloat();
+	leash = leash / 2.0f;
+	float here_from_anchor = 0.0f;
+	if (flee.anchor_set) {
+		float hx = GetX() - flee.anchor_x;
+		float hz = GetZ() - flee.anchor_z;
+		here_from_anchor = sqrt(hx * hx + hz * hz);
+	}
+
+	float speed = GetSpeed();
+	if (IsEntity() && ((Entity*)this)->GetMaxSpeed() > speed)
+		speed = ((Entity*)this)->GetMaxSpeed();
+	if (speed <= 0.0f)
+		speed = 4.0f;
+
 	bool has_map = GetMap() && GetMap()->IsMapLoaded();
-	for (int8 attempt = 0; attempt < 8; attempt++) {
-		// straight away first, then up to 90 degrees off to either side
+	for (int8 attempt = 0; attempt < 12; attempt++) {
+		// straight away first, then up to 90 degrees off to either side; cornered (leash or walls), any direction
 		float spread = (attempt == 0) ? 0.0f : MakeRandomFloat(-1.0f, 1.0f) * (pi / 2.0f) * attempt / 7.0f;
-		float angle = away + spread;
+		float angle = (attempt < 8) ? away + spread : MakeRandomFloat(0.0f, 2.0f * pi);
 		float distance = MakeRandomFloat(10.0f, 15.0f);
 		float x = GetX() + cos(angle) * distance;
 		float z = GetZ() + sin(angle) * distance;
 		float y = GetY();
+
+		if (flee.anchor_set) {
+			float ax = x - flee.anchor_x;
+			float az = z - flee.anchor_z;
+			float to_anchor = sqrt(ax * ax + az * az);
+			if (to_anchor > leash && to_anchor > here_from_anchor)
+				continue;
+		}
 
 		if (has_map) {
 			// a wall between here and there, or no floor close to this height: try another direction
@@ -4625,9 +4669,13 @@ void Spawn::CalculateFearpointWithoutNavmesh()
 			y = ground;
 		}
 
-		AddRunningLocation(x, y, z, GetSpeed(), 0, true, true, "", has_map);
+		AddRunningLocation(x, y, z, speed, 0, true, true, "", has_map);
 		return;
 	}
+
+	// nowhere to go: stay put for a second before searching again, instead of 12 map checks every movement tick
+	if (IsNPC())
+		((NPC*)this)->SetFleeRetryAt(Timer::GetCurrentTime2() + 1000);
 }
 
 Item* Spawn::LootItem(int32 id) {

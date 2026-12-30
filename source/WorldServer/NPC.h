@@ -146,6 +146,28 @@ public:
 	float	GetRunbackDistance();
 	void	Runback(float distance=0.0f, bool stopFollowing = true);
 	void	ClearRunback();
+
+	/// <summary>A fear landed: remembers where it came from and the point the flee stays near, and stops the
+	/// current movement; Spawn::ProcessMovement then keeps picking flee points while the NPC is feared</summary>
+	/// <param name="source">The fear's caster (may be null: the NPC's target is used, else any direction)</param>
+	void	StartFleeing(Spawn* source);
+	/// <summary>Once no fear is left: stops where the NPC stands and forgets the flee; hate and runback are untouched</summary>
+	void	StopFleeing();
+
+	/// <summary>What a flee point is computed from (copied under flee_mutex: fears land on the zone thread,
+	/// flee points are picked on the spawn thread)</summary>
+	struct FleeState {
+		bool	from_set = false;	// run away from (from_x, from_z)
+		float	from_x = 0.0f;
+		float	from_z = 0.0f;
+		bool	anchor_set = false;	// stay within half the max chase distance of the anchor (runback point, else where the fear started)
+		float	anchor_x = 0.0f;
+		float	anchor_y = 0.0f;
+		float	anchor_z = 0.0f;
+		int32	retry_at = 0;		// no valid point found: don't search again before this time (ms)
+	};
+	FleeState GetFleeState();
+	void	SetFleeRetryAt(int32 time);
 	
 	virtual bool PauseMovement(int32 period_of_time_ms);
 	virtual bool IsPauseMovementTimerActive();
@@ -183,6 +205,8 @@ public:
 	std::atomic<bool> m_call_runback;
 	std::atomic<bool> cast_on_aggro_completed;
 private:
+	std::mutex	flee_mutex;
+	FleeState	flee;
 	MovementLocation* runback;
 	int8	cast_percentage;
 	float	aggro_radius;

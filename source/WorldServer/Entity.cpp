@@ -3234,7 +3234,7 @@ void Entity::AddFearSpell(LuaSpell* spell){
 
 	if (IsNPC())
 	{
-		HaltMovement();
+		((NPC*)this)->StartFleeing(spell->caster);
 	}
 
 	control_effects.Add(CONTROL_EFFECT_TYPE_FEAR, spell);
@@ -3250,7 +3250,7 @@ void Entity::RemoveFearSpell(LuaSpell* spell){
 
 	if (IsNPC())
 	{
-		HaltMovement();
+		((NPC*)this)->StopFleeing();
 	}
 }
 

@@ -78,7 +78,9 @@ void Brain::Think() {
 			if (m_body->GetTarget() != target) {
 				m_body->SetTarget(target);				
 			}
-			m_body->FaceTarget(target, false);
+			// a feared NPC runs away (Spawn::ProcessMovement): it neither turns to its target nor fights
+			if (!m_body->IsFeared())
+				m_body->FaceTarget(target, false);
 			// target needs to be set before in combat is engaged
 
 			// If the NPC is not in combat then put them in combat
@@ -123,7 +125,7 @@ void Brain::Think() {
 
 				float distance = m_body->GetDistance(target);
 
-				if(!m_body->IsCasting() && (!HasRecovered() || !ProcessSpell(target, distance))) {
+				if(!m_body->IsFeared() && !m_body->IsCasting() && (!HasRecovered() || !ProcessSpell(target, distance))) {
 					LogWrite(NPC_AI__DEBUG, 7, "NPC_AI", "%s is attempting melee on %s.", m_body->GetName(), target->GetName());
 					m_body->FaceTarget(target, false);
 					ProcessMelee(target, distance);
@@ -534,6 +536,10 @@ bool Brain::CheckBuffs() {
 }
 
 void Brain::ProcessMelee(Entity* target, float distance) {
+	// feared: no chasing (MoveCloser would pull the NPC back from its flee point) and no swing
+	if (m_body->IsFeared())
+		return;
+
 	if(distance > rule_manager.GetZoneRule(m_body->GetZoneID(), R_Combat, MaxCombatRange)->GetFloat())
 		MoveCloser((Spawn*)target);
 	else {
