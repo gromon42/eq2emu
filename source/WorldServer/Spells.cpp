@@ -40,6 +40,7 @@ extern MasterSpellList master_spell_list;
 extern LuaInterface* lua_interface;
 extern MasterSkillList master_skill_list;
 extern RuleManager rule_manager;
+extern Classes classes;
 
 Spell::Spell(){
 	spell = new SpellData;
@@ -2191,21 +2192,52 @@ vector <LevelArray*>* Spell::GetSpellLevels(){
 }
 
 bool Spell::ScribeAllowed(Player* player){
+	return GetScribeError(player) == SCRIBE_ALLOWED;
+}
+
+int8 Spell::GetScribeError(Player* player){
+	if(!player)
+		return SCRIBE_WRONG_CLASS;
+
+	// a subclass may scribe what its class or archetype learns, as SendNewAdventureSpells grants at level-up
+	int8 adventure_class = player->GetAdventureClass();
+	int8 adventure_base = classes.GetBaseClass(adventure_class);
+	int8 adventure_secondary = classes.GetSecondaryBaseClass(adventure_class);
+	int8 tradeskill_class = player->GetTradeskillClass();
+	int8 tradeskill_base = classes.GetTSBaseClass(tradeskill_class);
+	int8 tradeskill_secondary = classes.GetSecondaryTSBaseClass(tradeskill_class);
+
+	int32 needed_xp = player->GetNeededXP();
+	double current_xp_percent = needed_xp > 0 ? ((double)player->GetXP() / (double)needed_xp) : 0.0;
+	bool use_classic_level = rule_manager.GetGlobalRule(R_Spells, UseClassicSpellLevel)->GetInt8() > 0;
+
 	std::shared_lock lock(MSpellInfo);
-	bool ret = false;
-	double current_xp_percent = ((double)player->GetXP()/(double)player->GetNeededXP());
-	if(player){
-		for(int32 i=0;!ret && i<levels.size();i++){
-			bool classiclevelmatch = ((double)player->GetLevel()+current_xp_percent) >= levels[i]->classic_spell_level;
-			bool classic_match_only = false;
-			if(levels[i]->classic_spell_level > 0.0f && rule_manager.GetGlobalRule(R_Spells, UseClassicSpellLevel)->GetInt8()) {
-				classic_match_only = true;
-			}
-			if((player->GetAdventureClass() == levels[i]->adventure_class || player->GetTradeskillClass() == levels[i]->tradeskill_class) && ((!classic_match_only && player->GetLevel() >= levels[i]->spell_level/10) || (classic_match_only && classiclevelmatch)))
-				ret = true;
-		}
+	bool class_match = false;
+	for(int32 i = 0; i < levels.size(); i++){
+		LevelArray* level = levels[i];
+		if(!level)
+			continue;
+
+		bool adventure_match = level->adventure_class == adventure_class
+			|| (adventure_base > 0 && level->adventure_class == adventure_base)
+			|| (adventure_secondary > 0 && level->adventure_class == adventure_secondary);
+		bool tradeskill_match = level->tradeskill_class == tradeskill_class
+			|| (tradeskill_base > 0 && level->tradeskill_class == tradeskill_base)
+			|| (tradeskill_secondary > 0 && level->tradeskill_class == tradeskill_secondary);
+		if(!adventure_match && !tradeskill_match)
+			continue;
+
+		class_match = true;
+		bool level_match = false;
+		if(level->classic_spell_level > 0.0f && use_classic_level)
+			level_match = ((double)player->GetLevel() + current_xp_percent) >= level->classic_spell_level;
+		else
+			level_match = player->GetLevel() >= level->spell_level / 10;
+
+		if(level_match)
+			return SCRIBE_ALLOWED;
 	}
-	return ret;
+	return class_match ? SCRIBE_LEVEL_TOO_LOW : SCRIBE_WRONG_CLASS;
 }
 
 MasterSpellList::MasterSpellList(){
