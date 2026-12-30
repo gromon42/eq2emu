@@ -81,11 +81,14 @@ void TradeskillMgr::Process() {
 	while (itr != tradeskillList.end()) {
 		Tradeskill* tradeskill = 0;
 		tradeskill = itr->second;
-		if (!tradeskill)
+		if (!tradeskill) {
+			itr++;
 			continue;
+		}
 		if (Timer::GetCurrentTime2() >= tradeskill->nextUpdateTime) {
 			Client* client = itr->first;
-			if(!client->GetPlayer()) {
+			if(!client || !client->GetPlayer()) {
+				itr++;
 				continue;
 			}
 			SetClientIdleVisualState(client, tradeskill);
@@ -173,8 +176,11 @@ void TradeskillMgr::Process() {
 			durability += client->GetPlayer()->stats[ITEM_STAT_DURABILITY_ADD];
 			client->GetPlayer()->MStats.unlock();
 
-			tradeskill->currentDurability += durability;
-			tradeskill->currentProgress += progress;
+			// both totals are unsigned: a loss larger than what is left must stop at 0, not wrap around
+			sint32 new_durability = (sint32)tradeskill->currentDurability + durability;
+			sint32 new_progress = (sint32)tradeskill->currentProgress + progress;
+			tradeskill->currentDurability = new_durability > 0 ? new_durability : 0;
+			tradeskill->currentProgress = new_progress > 0 ? new_progress : 0;
 
 			PacketStruct* packet = configReader.getStruct("WS_UpdateCreateItem", client->GetVersion());
 			if (packet) {
@@ -230,7 +236,8 @@ void TradeskillMgr::Process() {
 				safe_delete(packet);
 			}
 
-			if (tradeskill->currentProgress >= 1000) {
+			// the craft ends when it is complete or when durability runs out (StopCrafting picks the quality reached)
+			if (tradeskill->currentProgress >= 1000 || tradeskill->currentDurability == 0) {
 				itr++;
 				StopCrafting(client, false);
 				continue;
