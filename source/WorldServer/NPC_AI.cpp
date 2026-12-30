@@ -461,7 +461,8 @@ void Brain::MoveCloser(Spawn* target) {
 }
 
 bool Brain::ProcessSpell(Entity* target, float distance) {
-	if(rand()%100 > m_body->GetCastPercentage() || m_body->IsStifled() || m_body->IsFeared())
+	// stifle and daze are checked per spell in GetNextSpell (spells vs combat arts)
+	if(rand()%100 > m_body->GetCastPercentage() || m_body->IsFeared())
 		return false;
 	Spell* spell = m_body->GetNextSpell(target, distance);
 	if(spell){
@@ -541,13 +542,13 @@ void Brain::ProcessMelee(Entity* target, float distance) {
 			LogWrite(NPC_AI__DEBUG, 7, "NPC_AI", "%s is within melee range of %s.", m_body->GetName(), target->GetName());
 			if (m_body->AttackAllowed(target)) {
 				LogWrite(NPC_AI__DEBUG, 7, "NPC_AI", "%s is allowed to attack %s.", m_body->GetName(), target->GetName());
-				if (m_body->PrimaryWeaponReady() && !m_body->IsDazed() && !m_body->IsFeared()) {
+				if (m_body->PrimaryWeaponReady() && !m_body->IsFeared()) {
 					LogWrite(NPC_AI__DEBUG, 7, "NPC_AI", "%s swings its primary weapon at %s.", m_body->GetName(), target->GetName());
 					m_body->SetPrimaryLastAttackTime(Timer::GetCurrentTime2());
 					m_body->MeleeAttack(target, distance, true);
 					m_body->GetZone()->CallSpawnScript(m_body, SPAWN_SCRIPT_AUTO_ATTACK_TICK, target);
 				}
-				if (m_body->SecondaryWeaponReady() && !m_body->IsDazed()) {
+				if (m_body->SecondaryWeaponReady() && !m_body->IsFeared()) {
 					m_body->SetSecondaryLastAttackTime(Timer::GetCurrentTime2());
 					m_body->MeleeAttack(target, distance, false);
 				}

@@ -2284,12 +2284,14 @@ void Entity::CalculateSpellBonuses(ItemStatsValues* stats){
 void Entity::AddMezSpell(LuaSpell* spell) {
 	if (!spell || IsMezImmune())
 		return;
+
+	InterruptCastForControl(CONTROL_EFFECT_TYPE_MEZ);
 	
 	if (IsPlayer() && !IsStunned() && !control_effects.Has(CONTROL_EFFECT_TYPE_MEZ)){
 		((Player*)this)->SetPlayerControlFlag(1, 16, true);
 		if (!IsRooted())
 			((Player*)this)->SetPlayerControlFlag(1, 8, true);
-		if (!IsStifled() && !IsFeared())
+		if (!IsFeared())
 			GetZone()->LockAllSpells((Player*)this);
 	}
 
@@ -2305,7 +2307,7 @@ void Entity::RemoveMezSpell(LuaSpell* spell) {
 	control_effects.Remove(CONTROL_EFFECT_TYPE_MEZ, spell);
 	if (!control_effects.Has(CONTROL_EFFECT_TYPE_MEZ)){
 		if (IsPlayer() && !IsStunned()){
-			if (!IsStifled() && !IsFeared())
+			if (!IsFeared())
 				GetZone()->UnlockAllSpells((Player*)this);
 			((Player*)this)->SetPlayerControlFlag(1, 16, false);
 			if (!IsRooted())
@@ -2331,7 +2333,7 @@ void Entity::RemoveAllMezSpells() {
 	}
 	control_effects.Clear(CONTROL_EFFECT_TYPE_MEZ);
 	if (IsPlayer() && !IsStunned()){
-		if (!IsStifled() && !IsFeared())
+		if (!IsFeared())
 			GetZone()->UnlockAllSpells((Player*)this);
 		((Player*)this)->SetPlayerControlFlag(1, 16, false);
 		if (!IsRooted())
@@ -2340,18 +2342,21 @@ void Entity::RemoveAllMezSpells() {
 }
 
 void Entity::AddStifleSpell(LuaSpell* spell) {
-	if (!spell || IsStifleImmune() || IsMezzedOrStunned())
+	if (!spell || IsStifleImmune())
 		return;
 
-	if (IsPlayer() && !control_effects.Has(CONTROL_EFFECT_TYPE_STIFLE))
-		GetZone()->LockAllSpells((Player*)this);
+	InterruptCastForControl(CONTROL_EFFECT_TYPE_STIFLE);
 
 	control_effects.Add(CONTROL_EFFECT_TYPE_STIFLE, spell);
+
+	// a stifle stops spells only: grey those, unless a mez, stun or fear already locks everything
+	if (IsPlayer() && !IsMezzedOrStunned() && !IsFeared())
+		LockSpellsBlockedByControl();
 }
 
 void Entity::RemoveStifleSpell(LuaSpell* spell) {
 	control_effects.Remove(CONTROL_EFFECT_TYPE_STIFLE, spell);
-	if (IsPlayer() && !control_effects.Has(CONTROL_EFFECT_TYPE_STIFLE))
+	if (IsPlayer() && !control_effects.Has(CONTROL_EFFECT_TYPE_STIFLE) && !IsMezzedOrStunned() && !IsFeared() && GetZone())
 		GetZone()->UnlockAllSpells((Player*)this);
 }
 
@@ -2360,22 +2365,95 @@ void Entity::AddDazeSpell(LuaSpell* spell) {
 		return;
 	
 	control_effects.Add(CONTROL_EFFECT_TYPE_DAZE, spell);
+
+	// a daze stops combat arts only: grey those, unless a mez, stun or fear already locks everything
+	if (IsPlayer() && !IsMezzedOrStunned() && !IsFeared())
+		LockSpellsBlockedByControl();
 }
 
 void Entity::RemoveDazeSpell(LuaSpell* spell) {
 	control_effects.Remove(CONTROL_EFFECT_TYPE_DAZE, spell);
+	if (IsPlayer() && !control_effects.Has(CONTROL_EFFECT_TYPE_DAZE) && !IsMezzedOrStunned() && !IsFeared() && GetZone())
+		GetZone()->UnlockAllSpells((Player*)this);
+}
+
+bool Entity::IsSpellBlockedByControl(Spell* spell) {
+	if (!spell || !spell->GetSpellData())
+		return false;
+
+	int32 book_type = spell->GetSpellData()->spell_book_type;
+	if (book_type == SPELL_BOOK_TYPE_SPELL && IsStifled() && !spell->CastWhileStifled())
+		return true;
+	if (book_type == SPELL_BOOK_TYPE_COMBAT_ART && IsDazed())
+		return true;
+
+	return false;
+}
+
+void Entity::LockSpellsBlockedByControl() {
+	if (!IsPlayer())
+		return;
+
+	Client* client = ((Player*)this)->GetClient();
+	ZoneServer* zone = GetZone();
+	((Player*)this)->LockSpellBookForControl(IsStifled(), IsDazed());
+	if (client && zone && zone->GetSpellProcess())
+		zone->GetSpellProcess()->SendSpellBookUpdate(client);
+}
+
+void Entity::InterruptCastForControl(int8 control_type) {
+	ZoneServer* zone = GetZone();
+	if (!zone || !IsCasting())
+		return;
+
+	SpellProcess* spell_process = zone->GetSpellProcess();
+	if (!spell_process)
+		return;
+
+	// IsCasting() is false once the cast timer has fired, so a spell applying a control to its own caster
+	// from cast() is never caught here
+	LuaSpell* casting = spell_process->GetLuaSpell(this);
+	if (!casting || !casting->spell || !casting->spell->GetSpellData() || casting->interrupted)
+		return;
+
+	Spell* spell = casting->spell;
+	switch (control_type) {
+		case CONTROL_EFFECT_TYPE_STUN:
+			if (spell->CastWhileStunned())
+				return;
+			break;
+		case CONTROL_EFFECT_TYPE_MEZ:
+			if (spell->CastWhileMezzed())
+				return;
+			break;
+		case CONTROL_EFFECT_TYPE_FEAR:
+			if (spell->CastWhileFeared())
+				return;
+			break;
+		case CONTROL_EFFECT_TYPE_STIFLE:
+			if (spell->GetSpellData()->spell_book_type != SPELL_BOOK_TYPE_SPELL || spell->CastWhileStifled())
+				return;
+			break;
+		default:
+			return;
+	}
+
+	// cancel = true: a hard control stops the cast even when damage could not
+	spell_process->Interrupted(this, nullptr, SPELL_ERROR_INTERRUPTED, true);
 }
 
 void Entity::AddStunSpell(LuaSpell* spell) {
 	if (!spell || IsStunImmune())
 		return;
 
+	InterruptCastForControl(CONTROL_EFFECT_TYPE_STUN);
+
 	if (IsPlayer() && !control_effects.Has(CONTROL_EFFECT_TYPE_STUN)){
 		if (!IsMezzed()){
 			((Player*)this)->SetPlayerControlFlag(1, 16, true);
 			if (!IsRooted())
 				((Player*)this)->SetPlayerControlFlag(1, 8, true);
-			if (!IsStifled() && !IsFeared())
+			if (!IsFeared())
 				GetZone()->LockAllSpells((Player*)this);
 		}
 	}
@@ -2390,7 +2468,7 @@ void Entity::RemoveStunSpell(LuaSpell* spell) {
 			((Player*)this)->SetPlayerControlFlag(1, 16, false);
 			if (!IsRooted())
 				((Player*)this)->SetPlayerControlFlag(1, 8, false);
-			if (!IsStifled() && !IsFeared())
+			if (!IsFeared())
 				GetZone()->UnlockAllSpells((Player*)this);
 		}		
 		
@@ -3226,9 +3304,11 @@ void Entity::AddFearSpell(LuaSpell* spell){
 	if (!spell || IsFearImmune())
 		return;
 
-	if (IsPlayer() && control_effects.Has(CONTROL_EFFECT_TYPE_FEAR)){
+	InterruptCastForControl(CONTROL_EFFECT_TYPE_FEAR);
+
+	if (IsPlayer() && !control_effects.Has(CONTROL_EFFECT_TYPE_FEAR)){
 		((Player*)this)->SetPlayerControlFlag(4, 4, true); // feared
-		if (!IsMezzedOrStunned() && !IsStifled())
+		if (!IsMezzedOrStunned())
 			GetZone()->LockAllSpells((Player*)this);
 	}
 
@@ -3244,8 +3324,8 @@ void Entity::RemoveFearSpell(LuaSpell* spell){
 	control_effects.Remove(CONTROL_EFFECT_TYPE_FEAR, spell);
 	if (IsPlayer() && !control_effects.Has(CONTROL_EFFECT_TYPE_FEAR)){
 		((Player*)this)->SetPlayerControlFlag(4, 4, false); // feared disabled
-		if (!IsMezzedOrStunned() && !IsStifled())
-			GetZone()->LockAllSpells((Player*)this);
+		if (!IsMezzedOrStunned())
+			GetZone()->UnlockAllSpells((Player*)this);
 	}
 
 	if (IsNPC())

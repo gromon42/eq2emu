@@ -846,6 +846,7 @@ Spell* NPC::GetNextSpell(Spawn* target, float distance){
 	if(!cast_on_aggro_completed) {
 		Spell* ret = nullptr;
 		Spell* tmpSpell = nullptr;
+		bool blocked_by_control = false;
 		vector<NPCSpell*>::iterator itr;
 		Spawn* tmpTarget = target;
 		for (itr = cast_on_spells[CAST_ON_AGGRO].begin(); itr != cast_on_spells[CAST_ON_AGGRO].end(); itr++) {
@@ -853,6 +854,11 @@ Spell* NPC::GetNextSpell(Spawn* target, float distance){
 			
 			if(!tmpSpell)
 				continue;
+			// kept for after the stifle or daze rather than dropped
+			if (IsSpellBlockedByControl(tmpSpell)) {
+				blocked_by_control = true;
+				continue;
+			}
 			if (tmpSpell->GetSpellData()->friendly_spell > 0) {
 				tmpTarget = (Spawn*)this;
 			}
@@ -875,7 +881,7 @@ Spell* NPC::GetNextSpell(Spawn* target, float distance){
 		if(ret) {
 			return ret;
 		}
-		else {
+		else if (!blocked_by_control) {
 			cast_on_aggro_completed = true;
 		}
 	}
@@ -913,6 +919,8 @@ Spell* NPC::GetNextSpell(float distance, int8 type){
 				continue;
 			tmpSpell = master_spell_list.GetSpell((*itr)->spell_id, (*itr)->tier);
 			if(!tmpSpell || (type == AI_STRATEGY_OFFENSIVE && tmpSpell->GetSpellData()->friendly_spell > 0))
+				continue;
+			if (IsSpellBlockedByControl(tmpSpell))
 				continue;
 			if (tmpSpell->GetSpellData()->cast_type == SPELL_CAST_TYPE_TOGGLE)
 				continue;

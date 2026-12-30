@@ -94,8 +94,8 @@ bool Entity::RangeWeaponReady() {
 bool Entity::AttackAllowed(Entity* target, float distance, bool range_attack) {
 	Entity* attacker = this;
 	Client* client = 0;
-	if(!target || IsMezzedOrStunned() || IsDazed()) {
-		LogWrite(COMBAT__DEBUG, 3, "AttackAllowed", "Failed to attack: no target, mezzed, stunned or dazed");
+	if(!target || IsMezzedOrStunned()) {
+		LogWrite(COMBAT__DEBUG, 3, "AttackAllowed", "Failed to attack: no target, mezzed or stunned");
 		return false;
 	}
 	if (IsPlayer())
@@ -1718,8 +1718,8 @@ void Player::ProcessCombat() {
 	if (GetClient() && (GetClient()->IsZoning() || GetClient()->IsReloadingZone() || !GetClient()->IsReadyForUpdates()))
 		return;
 	
-	// if not in combat OR casting a spell OR dazed  OR feared return out
-	if (!GetZone() || !EngagedInCombat() || IsCasting() || IsDazed() || IsFeared())
+	// if not in combat OR casting a spell OR feared return out (a daze stops combat arts, not auto-attack)
+	if (!GetZone() || !EngagedInCombat() || IsCasting() || IsFeared())
 		return;
 
 	//If no target delete combat_target and return out

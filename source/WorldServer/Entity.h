@@ -1814,6 +1814,12 @@ public:
 	void AddDazeSpell(LuaSpell* spell);
 	void RemoveDazeSpell(LuaSpell* spell);
 	bool IsDazed();
+	/// <summary>True when a stifle (spells) or a daze (combat arts) stops this spell from being cast</summary>
+	bool IsSpellBlockedByControl(Spell* spell);
+	/// <summary>Players: greys the book entries a stifle or daze blocks and sends the spell book</summary>
+	void LockSpellsBlockedByControl();
+	/// <summary>Interrupts the cast in progress when the given control type stops it (stun, mez, fear, stifle on spells)</summary>
+	void InterruptCastForControl(int8 control_type);
 	void AddStunSpell(LuaSpell* spell);
 	void RemoveStunSpell(LuaSpell* spell);
 	bool IsStunned();
