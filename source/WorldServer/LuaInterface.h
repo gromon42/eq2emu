@@ -129,6 +129,9 @@ struct LuaSpell{
 	Mutex           MScriptMutex;
 	EffectFlags 	effect_flags;
 	bool			restored; // restored spell cross zone
+	// when a timed spell ends (Timer::GetCurrentTime2() ms): cast time + duration1, or zone-in time + the saved
+	// remaining time for a restored spell; 0 = no end time (until cancelled, or not timed)
+	int32			end_time = 0;
 	std::atomic<bool> has_proc;
 	ZoneServer*		zone;
 	int16			initial_caster_level;

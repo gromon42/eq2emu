@@ -8625,11 +8625,32 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			
 			spellProcess->ProcessSpell(lua_spell, true, "cast", timer);
 		}
+		int16 restored_num_calls = 1;
 		if(!isExistingLuaSpell && expire_timestamp != 0xFFFFFFFF && !isMaintained)
 		{
 			lua_spell->timer.SetTimer(expire_timestamp);
 			lua_spell->timer.SetAtTrigger(lua_spell->spell->GetSpellData()->duration1 * 100);
 			lua_spell->timer.Start();
+			lua_spell->end_time = Timer::GetCurrentTime2() + expire_timestamp;
+
+			// a ticking spell picks its ticks up where they were: the time already run is the duration less what was
+			// left, and the timer fires at the next whole tick, or at the end time when no tick is left before it
+			// (SpellProcess::Process then expires it with no extra tick, as at cast)
+			int32 tick_ms = lua_spell->spell->GetSpellData()->call_frequency * 100;
+			int32 duration_ms = lua_spell->spell->GetSpellData()->duration1 * 100;
+			if(tick_ms > 0 && duration_ms > 0)
+			{
+				int32 elapsed = (expire_timestamp < duration_ms) ? duration_ms - expire_timestamp : 0;
+				int32 ticks_done = elapsed / tick_ms;
+				int32 next_fire = (ticks_done + 1) * tick_ms - elapsed;
+				if(next_fire > expire_timestamp)
+					next_fire = expire_timestamp;
+				if(next_fire == 0)
+					next_fire = 1;
+				lua_spell->timer.Start(next_fire, false);
+				lua_spell->timer.SetAtTrigger(tick_ms);
+				restored_num_calls = (int16)(ticks_done + 1);
+			}
 		}
 
 		if(target_char_id == player->GetCharacterID() && lua_spell->spell->GetSpellData()->det_type)
@@ -8640,7 +8661,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			if(timer)
 				spellProcess->AddSpellScriptTimer(timer);
 			
-			lua_spell->num_calls = 1;
+			lua_spell->num_calls = restored_num_calls;
 			lua_spell->restored = true;
 		}
 		
