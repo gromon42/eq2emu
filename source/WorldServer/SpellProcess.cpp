@@ -941,14 +941,19 @@ void SpellProcess::ChargeUpkeep(LuaSpell* spell) {
 	if (spell->next_upkeep_time == 0) {
 		// the cast paid its own cost: the first upkeep is one interval later
 		spell->next_upkeep_time = now + interval;
+		if (spell->next_upkeep_time == 0 || spell->next_upkeep_time == 0xFFFFFFFF)
+			spell->next_upkeep_time = 1;
 		return;
 	}
-	if (now < spell->next_upkeep_time)
+	// signed differences: the ms clock is a 32-bit value that wraps
+	if ((sint32)(now - spell->next_upkeep_time) < 0)
 		return;
 
 	spell->next_upkeep_time += interval;
-	if (spell->next_upkeep_time <= now)
+	if ((sint32)(spell->next_upkeep_time - now) <= 0)
 		spell->next_upkeep_time = now + interval;
+	if (spell->next_upkeep_time == 0 || spell->next_upkeep_time == 0xFFFFFFFF)
+		spell->next_upkeep_time = 1;
 
 	bool can_pay = true;
 	sint32 power = caster->GetPower();
