@@ -152,6 +152,8 @@ public:
 	
 	void	AddSkillBonus(int32 spell_id, int32 skill_id, float value);
 	virtual void RemoveSkillBonus(int32 spell_id);
+	/// Adds the total of every active skill bonus (AddSkillBonus) to totals, keyed by skill id.
+	void	GetSkillBonusTotals(map<int32, float>& totals);
 	virtual void SetZone(ZoneServer* zone, int32 version=0);
 
 	void	SetMaxPetLevel(int8 val) { m_petMaxLevel = val; }
@@ -201,6 +203,7 @@ private:
 	int32	appearance_id;
 	int32	npc_id;
 	MutexMap<int32, SkillBonus*> skill_bonus_list;
+	bool	EraseSkillBonus(int32 spell_id);
 	int8	m_petMaxLevel;
 
 	// Because I named the get function Brain() as well we need to use '::' to specify we are refering to

@@ -350,6 +350,21 @@ int16 PlayerSkillList::CalculateSkillValue(int32 skill_id, int16 current_val){
 	return current_val;
 }
 
+void PlayerSkillList::GetSkillBonusTotals(map<int32, float>& totals) {
+	MutexMap<int32, SkillBonus*>::iterator itr = skill_bonus_list.begin();
+	while (itr.Next()) {
+		SkillBonus* sb = itr.second;
+		if (!sb)
+			continue;
+		map<int32, SkillBonusValue*>::iterator sbv_itr;
+		for (sbv_itr = sb->skills.begin(); sbv_itr != sb->skills.end(); sbv_itr++) {
+			SkillBonusValue* sbv = sbv_itr->second;
+			if (sbv)
+				totals[sbv->skill_id] += sbv->value;
+		}
+	}
+}
+
 int16 PlayerSkillList::CalculateSkillMaxValue(int32 skill_id, int16 max_val) {
 	int16 new_val = max_val;
 	MutexMap<int32, SkillBonus*>::iterator itr = skill_bonus_list.begin();
