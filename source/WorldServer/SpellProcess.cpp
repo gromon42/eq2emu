@@ -1093,13 +1093,16 @@ void SpellProcess::RemoveSpellFromQueue(Entity* caster, bool hostile_only) {
 	}
 }
 
-bool SpellProcess::CheckSpellQueue(Spell* spell, Entity* caster){
+bool SpellProcess::CheckSpellQueue(Spell* spell, Entity* caster, bool toggle){
 	if(caster->IsPlayer()){
 		bool add = true;
 		bool remove = false;
 		Spell* prevSpell = 0;
 		if(spell_que.count(caster) > 0){
 			prevSpell = spell_que.Get(caster);
+			// already queued: a second press dequeues it, unless toggle is off (key mashed during recovery)
+			if(prevSpell == spell && !toggle)
+				return true;
 			remove = true;
 			if(prevSpell == spell) {
 				add = false;

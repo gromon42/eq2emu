@@ -2115,7 +2115,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 							&& client->GetCurrentZone()->GetSpellProcess()->IsRecovering(client->GetPlayer()))
 						{
 							// sent during the recovery of the last cast: queued, as during its own recast, and started when recovery ends
-							client->GetCurrentZone()->GetSpellProcess()->CheckSpellQueue(spell, client->GetPlayer());
+							client->GetCurrentZone()->GetSpellProcess()->CheckSpellQueue(spell, client->GetPlayer(), false);
 						}
 						else
 						{
