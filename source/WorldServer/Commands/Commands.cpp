@@ -2111,7 +2111,8 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 					if (spell) {
 						if (strncmp(spell->GetName(), "Gathering", 9) == 0 || strncmp(spell->GetName(), "Mining", 6) == 0 || strncmp(spell->GetName(), "Trapping", 8) == 0 || strncmp(spell->GetName(), "Foresting", 9) == 0 || strncmp(spell->GetName(), "Fishing", 7) == 0 || strncmp(spell->GetName(), "Collecting", 10) == 0)
 							client->GetCurrentZone()->ProcessSpell(spell, client->GetPlayer(), cmdTarget, true, true);
-						else if (client->GetCurrentZone()->GetSpellProcess() && client->GetCurrentZone()->GetSpellProcess()->IsRecovering(client->GetPlayer()))
+						else if (spell->GetSpellData()->spell_book_type != SPELL_BOOK_TYPE_TRADESKILL && client->GetCurrentZone()->GetSpellProcess()
+							&& client->GetCurrentZone()->GetSpellProcess()->IsRecovering(client->GetPlayer()))
 						{
 							// sent during the recovery of the last cast: queued, as during its own recast, and started when recovery ends
 							client->GetCurrentZone()->GetSpellProcess()->CheckSpellQueue(spell, client->GetPlayer());
