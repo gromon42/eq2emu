@@ -25,6 +25,19 @@
 #include "Rules/Rules.h"
 #include "races.h"
 
+#include <map>
+
+namespace {
+	// how long a removed cast or recast timer stays allocated: longer than one pass of SpellProcess::Process
+	const int32 TIMER_FREE_DELAY_MS = 1000;
+
+	// a player flagged as casting with no cast timer gets the flag reset after this long (ms)
+	const int32 CASTING_RESET_MS = 2000;
+
+	std::mutex casting_without_timer_mutex;
+	std::map<Entity*, int32> casting_without_timer;
+}
+
 extern MasterSpellList master_spell_list;
 extern MasterSkillList master_skill_list;
 extern ConfigReader configReader;
@@ -240,7 +253,9 @@ void SpellProcess::Process(){
 										   SpellScriptTimersHasSpell(cast_spell);
 						lua_interface->RemoveCurrentSpell(cast_spell->state, cast_spell, true, false, !keeps_state);
 					}
-					cast_timers.Remove(cast_timer, true);
+					// freed a second later: removed inside this loop, the timer stays listed until the loop ends, and a
+					// new CastTimer given the same address by then would be skipped by Add (it is "already listed")
+					cast_timers.Remove(cast_timer, true, TIMER_FREE_DELAY_MS);
 				}
 			}
 		}
@@ -256,14 +271,15 @@ void SpellProcess::Process(){
 				if(recast_timer->caster && !recast_timer->stay_locked && (!(effect = recast_timer->caster->GetMaintainedSpell(recast_timer->spell_id)) || !effect->spell->spell->GetSpellData()->duration_until_cancel))
 					UnlockSpell(recast_timer->client, recast_timer->spell_id, recast_timer->linked_timer);
 				safe_delete(recast_timer->timer);
-				recast_timers.Remove(recast_timer, true);
+				recast_timers.Remove(recast_timer, true, TIMER_FREE_DELAY_MS);
 			}
 		}
 	}
 	if(spell_que.size(true) > 0){
 		MutexMap<Entity*, Spell*>::iterator itr = spell_que.begin();
 		while(itr.Next()){
-			if(itr->first->IsCasting() == false && IsReady(itr->second, itr->first)){
+			// IsReady checks the casting flag first, and resets it when no cast is in progress
+			if(IsReady(itr->second, itr->first)){
 				RemoveSpellFromQueue(itr->second, itr->first);
 				ProcessSpell(itr->first->GetZone(), itr->second, itr->first, itr->first->GetTarget());
 			}
@@ -325,7 +341,42 @@ void SpellProcess::Process(){
 }
 bool SpellProcess::IsReady(Spell* spell, Entity* caster){
 	if(caster->IsCasting()) {
-		return false;
+		bool has_cast_timer = false;
+		MutexList<CastTimer*>::iterator cast_itr = cast_timers.begin();
+		while(cast_itr.Next()){
+			CastTimer* cast_timer = cast_itr->value;
+			if(!cast_timer || cast_timer->delete_timer)
+				continue;
+
+			bool casts_spell = cast_timer->spell && cast_timer->spell->caster == caster;
+			bool casts_command = cast_timer->entity_command && cast_timer->caster && cast_timer->caster->GetPlayer() == caster;
+			if(casts_spell || casts_command) {
+				has_cast_timer = true;
+				break;
+			}
+		}
+
+		// a timer added while another thread iterates the list is listed on the next update, so the flag is only
+		// reset once it has stayed without a timer for CASTING_RESET_MS
+		int32 now = Timer::GetCurrentTime2();
+		std::lock_guard<std::mutex> guard(casting_without_timer_mutex);
+		if(has_cast_timer) {
+			casting_without_timer.erase(caster);
+			return false;
+		}
+
+		auto since = casting_without_timer.find(caster);
+		if(since == casting_without_timer.end()) {
+			casting_without_timer[caster] = now;
+			return false;
+		}
+		if(now - since->second < CASTING_RESET_MS) {
+			return false;
+		}
+
+		casting_without_timer.erase(since);
+		LogWrite(SPELL__WARNING, 0, "Spell", "%s was flagged as casting with no cast in progress for %u ms: cast state reset.", caster->GetName(), CASTING_RESET_MS);
+		caster->IsCasting(false);
 	}
 	bool ret = true;	
 	RecastTimer* recast_timer = 0;
@@ -2260,6 +2311,10 @@ void SpellProcess::RemoveSpellTimersFromSpawn(Spawn* spawn, bool remove_all, boo
 
 	int32 i = 0;
 	DropCastTimersOf(spawn);
+	if(spawn->IsEntity()) {
+		std::lock_guard<std::mutex> guard(casting_without_timer_mutex);
+		casting_without_timer.erase((Entity*)spawn);
+	}
 	if(remove_all){				
 		LuaSpell* spell = 0;
 		MutexList<LuaSpell*>::iterator itr = active_spells.begin();
@@ -2300,7 +2355,7 @@ void SpellProcess::RemoveSpellTimersFromSpawn(Spawn* spawn, bool remove_all, boo
 				recast_timer = itr->value;
 				if(recast_timer && recast_timer->caster == spawn){
 					safe_delete(recast_timer->timer);
-					recast_timers.Remove(recast_timer, true);
+					recast_timers.Remove(recast_timer, true, TIMER_FREE_DELAY_MS);
 				}
 			}
 		}
