@@ -1770,7 +1770,10 @@ int EQ2Emu_lua_AddHate(lua_State* state) {
 	}
 	
 	if (entity && entity->IsEntity() && amount != 0) {
-		if (luaspell && luaspell->caster) {
+		// A proc names an NPC that isn't one of its spell's targets (the target of the attack that fired
+		// it, while the spell's own target is the buffed player): the hate goes to that NPC alone.
+		bool npc_outside_spell = luaspell && npc && npc->IsNPC() && !luaspell->HasTarget(npc->GetID());
+		if (luaspell && luaspell->caster && luaspell->zone && !npc_outside_spell) {
 			ZoneServer* zone = luaspell->zone;
 			for (int32 id : luaspell->GetTargets()) {
 				Spawn* spawn = zone->GetSpawnByID(id);
@@ -1782,9 +1785,11 @@ int EQ2Emu_lua_AddHate(lua_State* state) {
 				}
 			}
 		}
-		else if (npc && npc->IsNPC() && npc->GetZone()) {
+		else if (npc && npc->IsNPC() && npc->Alive() && npc->GetZone()) {
 			entity->CheckEncounterState((Entity*)npc);
 			((NPC*)npc)->AddHate((Entity*)entity, amount);
+			if (send_packet && luaspell && luaspell->spell && entity->GetZone())
+				entity->GetZone()->SendThreatPacket(entity, npc, amount, luaspell->spell->GetName());
 		}
 	}
 	lua_interface->ResetFunctionStack(state);

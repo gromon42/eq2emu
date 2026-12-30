@@ -659,7 +659,12 @@ bool Entity::SpellHeal(Spawn* target, float distance, LuaSpell* luaspell, string
 	 if (!target->Alive())
 		 return false;
 
-	 if (target->GetHP() == target->GetTotalHP())
+	 // a power transfer is wasted only on a target at full power, a heal only on a target at full health
+	 if (heal_type == "power") {
+		 if (target->GetPower() >= target->GetTotalPower())
+			 return true;
+	 }
+	 else if (target->GetHP() == target->GetTotalHP())
 		 return true;
 
 	 int32 heal_amt = 0;
@@ -719,13 +724,13 @@ bool Entity::SpellHeal(Spawn* target, float distance, LuaSpell* luaspell, string
 		//give power
 		if (target->GetPower() + (sint32)heal_amt > target->GetTotalPower())
 			heal_amt = target->GetTotalPower() - target->GetPower();
-		target->SetPower(GetPower() + heal_amt);
+		target->SetPower(target->GetPower() + heal_amt);
 
 		/*
 		if (target->GetPower() + (sint32)heal_amt > target->GetTotalPower())
 			target->SetPower(target->GetTotalPower());
 		else
-			target->SetPower(GetPower() + heal_amt);
+			target->SetPower(target->GetPower() + heal_amt);
 		*/
 	}
 	/*else if (heal_type == "Savagery"){
@@ -763,17 +768,29 @@ bool Entity::SpellHeal(Spawn* target, float distance, LuaSpell* luaspell, string
 	CheckProcs(PROC_TYPE_HEALING, target);
 	CheckProcs(PROC_TYPE_BENEFICIAL, target);
 
-	if (target->IsEntity()) {
-		int32 hate_amt = heal_amt / 2;
-		set<int32>::iterator itr;
+	// Heal hate: half the amount healed, split evenly between the NPCs that hate the healed target
+	// (self-heals included), at least 1 each. Healing a target in a fight with 3 mobs gives each mob
+	// a third of the hate, not the full amount three times.
+	if (target->IsEntity() && heal_amt > 0 && GetZone()) {
 		((Entity*)target)->MHatedBy.lock();
 		set<int32> hatedByCopy(((Entity*)target)->HatedBy);
 		((Entity*)target)->MHatedBy.unlock();
-		for (itr = hatedByCopy.begin(); itr != hatedByCopy.end(); itr++) {
+
+		vector<Entity*> haters;
+		for (set<int32>::iterator itr = hatedByCopy.begin(); itr != hatedByCopy.end(); itr++) {
 			Spawn* spawn = GetZone()->GetSpawnByID(*itr);
-			if (spawn && spawn->IsEntity() && target != this) {
-				CheckEncounterState((Entity*)spawn);
-				((Entity*)spawn)->AddHate(this, hate_amt);
+			if (spawn && spawn != this && spawn->IsEntity() && spawn->Alive())
+				haters.push_back((Entity*)spawn);
+		}
+
+		if (!haters.empty()) {
+			sint32 hate_amt = (sint32)(heal_amt / 2) / (sint32)haters.size();
+			if (hate_amt < 1)
+				hate_amt = 1;
+
+			for (vector<Entity*>::iterator hitr = haters.begin(); hitr != haters.end(); hitr++) {
+				CheckEncounterState(*hitr);
+				(*hitr)->AddHate(this, hate_amt);
 			}
 		}
 	}
@@ -1473,24 +1490,39 @@ void Entity::AddHate(Entity* attacker, sint32 hate, bool ignore_pet_behavior) {
 		return;
 
 	hate = attacker->CalculateHateAmount(this, hate);
-	
+
+	// Threat transfer: the transferred share goes to the transfer target and comes off the attacker.
+	// It is added straight to the brain so it is not scaled again by the transfer target's hate
+	// modifiers and can't loop through the transfer target's own threat transfer.
+	Entity* transfer_target = nullptr;
+	sint32 transferred_hate = 0;
+	ThreatTransfer* transfer = attacker->GetThreatTransfer();
+	if (transfer && hate > 0 && GetZone()) {
+		Spawn* transfer_spawn = GetZone()->GetSpawnByID(transfer->Target);
+		if (transfer_spawn && transfer_spawn != attacker && transfer_spawn != this && transfer_spawn->IsEntity() && transfer_spawn->Alive()) {
+			float pct = transfer->Amount;
+			if (pct > 100.0f)
+				pct = 100.0f;
+			if (pct > 0.0f) {
+				transfer_target = (Entity*)transfer_spawn;
+				transferred_hate = (sint32)((float)hate * (pct / 100.0f));
+				hate -= transferred_hate;
+			}
+		}
+	}
+
 	if (IsNPC() && ((NPC*)this)->Brain()) {
 		LogWrite(COMBAT__DEBUG, 3, "Combat", "Add NPC_AI Hate: Victim '%s', Attacker '%s', Hate: %i", GetName(), attacker->GetName(), hate);
 		((NPC*)this)->Brain()->AddHate(attacker, hate);
+		if (transfer_target && transferred_hate > 0) {
+			LogWrite(COMBAT__DEBUG, 3, "Combat", "Threat transfer: Victim '%s', from '%s' to '%s', Hate: %i", GetName(), attacker->GetName(), transfer_target->GetName(), transferred_hate);
+			((NPC*)this)->Brain()->AddHate(transfer_target, transferred_hate);
+		}
 		int8 loot_state = ((NPC*)this)->GetLockedNoLoot();
 		// if encounter size is 0 then add the attacker to the encounter
 		if ((loot_state != ENCOUNTER_STATE_BROKEN && ((NPC*)this)->Brain()->GetEncounterSize() == 0)) {
 			((NPC*)this)->Brain()->AddToEncounter(attacker);
 			AddTargetToEncounter(attacker);
-		}
-	}
-
-	if (attacker->GetThreatTransfer() && hate > 0) {
-		Spawn* transfer_target = (Entity*)GetZone()->GetSpawnByID(attacker->GetThreatTransfer()->Target);
-		if (transfer_target && transfer_target->IsEntity()) {
-			sint32 transfered_hate = hate * (attacker->GetThreatTransfer()->Amount / 100);
-			hate -= transfered_hate;
-			this->AddHate((Entity*)transfer_target, transfered_hate);
 		}
 	}
 
