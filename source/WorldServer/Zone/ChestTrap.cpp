@@ -26,7 +26,9 @@ void ChestTrapList::AddChestTrap(ChestTrap* trap) {
 	{
 		ChestTrap* tmpTrap = chesttrap_list[trap->GetDBID()];
 		chesttrap_list.erase(trap->GetDBID());
-		safe_delete(tmpTrap);
+		// only the parent list owns its traps; the zone and difficulty lists share the parent's pointers
+		if (ChestTrapParent)
+			safe_delete(tmpTrap);
 	}
 
 	chesttrap_list[trap->GetDBID()] = trap;
@@ -51,9 +53,9 @@ bool ChestTrapList::GetNextTrap(int32 zoneid, int32 chest_difficulty, ChestTrap:
 {
 	MChestListsInUse.writelock(__FUNCTION__, __LINE__);
 	ChestTrapList* zoneTrapList = GetChestListByZone(zoneid);
-	ChestTrapList* zoneDifficultyTrapList = zoneTrapList->GetChestListByDifficulty(chest_difficulty);
+	ChestTrapList* zoneDifficultyTrapList = zoneTrapList ? zoneTrapList->GetChestListByDifficulty(chest_difficulty) : nullptr;
 
-	bool ret = zoneTrapList->GetNextChestTrap(cti);
+	bool ret = zoneDifficultyTrapList ? zoneDifficultyTrapList->GetNextChestTrap(cti) : false;
 	MChestListsInUse.releasewritelock(__FUNCTION__, __LINE__);
 
 	return ret;
@@ -112,7 +114,7 @@ ChestTrapList* ChestTrapList::GetChestListByDifficulty(int32 difficulty) {
 		return usedList;
 	else if (!usedList)
 	{
-		usedList = new ChestTrapList();
+		usedList = new ChestTrapList(false);
 		AddChestTrapList(usedList, id);
 	}
 
@@ -134,26 +136,19 @@ ChestTrapList* ChestTrapList::GetChestListByDifficulty(int32 difficulty) {
 }
 
 ChestTrapList* ChestTrapList::GetChestListByZone(int32 zoneid) {
-	ChestTrapList* usedList = 0;
+	// the parent's ZONE list holds one list per zone, each filled from the parent's traps
+	ChestTrapList* zoneBase = ChestTrapParent ? GetChestTrapList(ChestTrapBaseList::ZONE) : this;
+	if (!zoneBase)
+		return nullptr;
 
-	int32 id = 0;
-	if (ChestTrapParent)
-	{
-		usedList = GetChestTrapList(ChestTrapBaseList::ZONE);
-		id = ChestTrapBaseList::ZONE;
-	}
-	else
-	{
-		usedList = GetChestTrapListByID(zoneid);
-		id = zoneid;
-	}
+	ChestTrapList* usedList = zoneBase->GetChestTrapListByID(zoneid);
 
 	if (usedList && usedList->IsListLoaded())
 		return usedList;
 	else if (!usedList)
 	{
-		usedList = new ChestTrapList();
-		AddChestTrapList(usedList, id);
+		usedList = new ChestTrapList(false);
+		zoneBase->AddChestTrapList(usedList, zoneid);
 	}
 
 	MChestTrapList.writelock(__FUNCTION__, __LINE__);
@@ -211,8 +206,10 @@ ChestTrapList* ChestTrapList::GetChestTrapListByID(int32 id) {
 void ChestTrapList::ClearTraps() {
 	MChestTrapList.writelock(__FUNCTION__, __LINE__);
 	map<int32, ChestTrap*>::iterator itr;
-	for (itr = chesttrap_list.begin(); itr != chesttrap_list.end(); itr++)
-		safe_delete(itr->second);
+	if (ChestTrapParent) {
+		for (itr = chesttrap_list.begin(); itr != chesttrap_list.end(); itr++)
+			safe_delete(itr->second);
+	}
 	chesttrap_list.clear();
 	MChestTrapList.releasewritelock(__FUNCTION__, __LINE__);
 }
@@ -251,9 +248,11 @@ void ChestTrapList::InstantiateLists(bool parent)
 
 void ChestTrapList::shuffleMap(ChestTrapList* list) {
 	std::vector<ChestTrap*> tmp_chests;
+	if (!list)
+		return;
 
 	map<int32, ChestTrap*>::iterator itr;
-	for (itr = chesttrap_list.begin(); itr != chesttrap_list.end(); itr++) {
+	for (itr = list->chesttrap_list.begin(); itr != list->chesttrap_list.end(); itr++) {
 		ChestTrap* curTrap = itr->second;
 		tmp_chests.push_back(curTrap);
 	}
@@ -269,7 +268,7 @@ void ChestTrapList::shuffleMap(ChestTrapList* list) {
 	std::random_shuffle(tmp_chests.begin(), tmp_chests.end());
 #endif
 
-	chesttrap_list.clear();
+	list->chesttrap_list.clear();
 
 
 
@@ -277,9 +276,9 @@ void ChestTrapList::shuffleMap(ChestTrapList* list) {
 
 	for (std::vector<ChestTrap*>::iterator it = tmp_chests.begin(); it != tmp_chests.end(); ++it)
 	{
-		chesttrap_list[count] = *it;
+		list->chesttrap_list[count] = *it;
 		count++;
 	}
 
-	cycleItr = chesttrap_list.begin();
+	list->cycleItr = list->chesttrap_list.begin();
 }
