@@ -1937,6 +1937,25 @@ public:
 
 	virtual bool CanSeeInvis(Entity* target);
 	void CancelAllStealth();
+
+	/// <summary>Feign death set or cleared by a spell script (Lua SetFeignDeath). Feigning lays the entity down
+	/// and ends on movement, any cast or art, auto-attack or the client's stop-feign message.</summary>
+	/// <param name="spell">The spell setting it (may be null); breaking the feign cancels that spell. A clear
+	/// from another spell than the one that set it is ignored (a stale remove of an older feign)</param>
+	/// <param name="success">True: enemies ignore the entity and its hate is dropped. False (failed roll): it lies
+	/// down and breaks the same way, but keeps its hate and stays visible</param>
+	void SetFeignDeath(LuaSpell* spell, bool feigned, bool success = true);
+	/// <summary>Feigned successfully: proximity aggro, encounter links and NPC targeting skip this entity</summary>
+	bool IsFeigned();
+	/// <summary>Down from a feign, successful or not</summary>
+	bool IsFeignDown();
+	/// <summary>Ends the feign and cancels the spell that set it (the buff leaves the bar); no-op when not feigning</summary>
+	void BreakFeign();
+	/// <summary>Ends the feign without touching its spell (zoning, the spell already being removed)</summary>
+	void ClearFeign();
+	/// <summary>The spell that set the feign, as an identity to compare with (never dereferenced); 0 when none</summary>
+	uintptr_t GetFeignSpellToken();
+
 	bool IsStealthed();
 	bool IsInvis();
 	void AddInvisSpell(LuaSpell* spell);
@@ -1996,6 +2015,11 @@ public:
 	void SendHatedByList(Client* client);
 	// Removes this entity from the hate list of every NPC that currently hates it.
 	void ClearHateFromHaters();
+
+	std::mutex	feign_mutex;
+	int8		feign_state = 0;		// 0 none, 1 down after a failed feign, 2 feigned
+	uintptr_t	feign_spell_token = 0;	// the LuaSpell that set it, compared only
+	int32		feign_spell_id = 0;
 
 	Mutex	MCommandMutex;
 

@@ -1454,6 +1454,8 @@ void LuaInterface::RegisterFunctions(lua_State* state) {
 	lua_register(state, "Stealth", EQ2Emu_lua_Stealth);
 	lua_register(state, "IsInvis", EQ2Emu_lua_IsInvis);
 	lua_register(state, "IsStealthed", EQ2Emu_lua_IsStealthed);
+	lua_register(state, "SetFeignDeath", EQ2Emu_lua_SetFeignDeath);
+	lua_register(state, "IsFeigned", EQ2Emu_lua_IsFeigned);
 	lua_register(state, "AddSpawnIDAccess", EQ2Emu_lua_AddSpawnIDAccess);
 	lua_register(state, "RemoveSpawnIDAccess", EQ2Emu_lua_RemoveSpawnIDAccess);
 	lua_register(state, "HasRecipeBook", EQ2Emu_lua_HasRecipeBook);

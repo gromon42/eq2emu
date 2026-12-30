@@ -248,6 +248,8 @@ int EQ2Emu_lua_ApplySpellVisual(lua_State* state);
 int EQ2Emu_lua_Interrupt(lua_State* state);
 int EQ2Emu_lua_Stealth(lua_State* state);
 int EQ2Emu_lua_IsStealthed(lua_State* state);
+int EQ2Emu_lua_SetFeignDeath(lua_State* state);
+int EQ2Emu_lua_IsFeigned(lua_State* state);
 int EQ2Emu_lua_IsInvis(lua_State* state);
 int EQ2Emu_lua_AddSpawnIDAccess(lua_State* state);
 int EQ2Emu_lua_RemoveSpawnIDAccess(lua_State* state);

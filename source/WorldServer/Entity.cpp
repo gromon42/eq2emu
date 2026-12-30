@@ -3102,6 +3102,121 @@ void Entity::CancelAllStealth() {
 	}
 }
 
+void Entity::SetFeignDeath(LuaSpell* spell, bool feigned, bool success) {
+	uintptr_t token = (uintptr_t)spell;
+
+	if (!feigned) {
+		{
+			std::lock_guard<std::mutex> guard(feign_mutex);
+			if (feign_state == 0 || (spell && feign_spell_token != token))
+				return;
+			feign_state = 0;
+			feign_spell_token = 0;
+			feign_spell_id = 0;
+		}
+		SetTempVisualState(0);
+		return;
+	}
+
+	{
+		std::lock_guard<std::mutex> guard(feign_mutex);
+		feign_state = success ? 2 : 1;
+		feign_spell_token = token;
+		feign_spell_id = (spell && spell->spell) ? spell->spell->GetSpellID() : 0;
+	}
+
+	// lying down: visual state 228 is "dead"
+	SetTempVisualState(228);
+
+	if (IsPlayer())
+		((Player*)this)->StopCombat(0);
+
+	if (success)
+		ClearHateFromHaters();
+}
+
+bool Entity::IsFeigned() {
+	std::lock_guard<std::mutex> guard(feign_mutex);
+	return feign_state == 2;
+}
+
+bool Entity::IsFeignDown() {
+	std::lock_guard<std::mutex> guard(feign_mutex);
+	return feign_state != 0;
+}
+
+uintptr_t Entity::GetFeignSpellToken() {
+	std::lock_guard<std::mutex> guard(feign_mutex);
+	return feign_state != 0 ? feign_spell_token : 0;
+}
+
+void Entity::ClearFeign() {
+	{
+		std::lock_guard<std::mutex> guard(feign_mutex);
+		if (feign_state == 0)
+			return;
+		feign_state = 0;
+		feign_spell_token = 0;
+		feign_spell_id = 0;
+	}
+	SetTempVisualState(0);
+}
+
+void Entity::BreakFeign() {
+	uintptr_t token = 0;
+	int32 spell_id = 0;
+	{
+		std::lock_guard<std::mutex> guard(feign_mutex);
+		if (feign_state == 0)
+			return;
+		token = feign_spell_token;
+		spell_id = feign_spell_id;
+		feign_state = 0;
+		feign_spell_token = 0;
+		feign_spell_id = 0;
+	}
+	SetTempVisualState(0);
+
+	ZoneServer* zone = GetZone();
+	if (!zone || !token || !spell_id)
+		return;
+
+	// the spell that set the feign, found by id and checked to be that very LuaSpell
+	LuaSpell* spell = nullptr;
+	InfoStruct* info = GetInfoStruct();
+	MSpellEffects.readlock(__FUNCTION__, __LINE__);
+	for (int i = 0; i < 45; i++) {
+		if (info->spell_effects[i].spell_id == spell_id && (uintptr_t)info->spell_effects[i].spell == token) {
+			spell = info->spell_effects[i].spell;
+			break;
+		}
+	}
+	MSpellEffects.releasereadlock(__FUNCTION__, __LINE__);
+
+	if (!spell) {
+		MMaintainedSpells.readlock(__FUNCTION__, __LINE__);
+		for (int i = 0; i < NUM_MAINTAINED_EFFECTS; i++) {
+			if (info->maintained_effects[i].spell_id == spell_id && (uintptr_t)info->maintained_effects[i].spell == token) {
+				spell = info->maintained_effects[i].spell;
+				break;
+			}
+		}
+		MMaintainedSpells.releasereadlock(__FUNCTION__, __LINE__);
+	}
+
+	if (!spell || !zone->GetSpellProcess())
+		return;
+
+	// as CancelAllStealth: the caster's own spell is cancelled (remove() runs, the buff leaves the bar);
+	// a spell someone else cast on this entity only drops this target
+	if (spell->caster == this)
+		zone->GetSpellProcess()->AddSpellCancel(spell);
+	else {
+		zone->RemoveTargetFromSpell(spell, this);
+		RemoveSpellEffect(spell);
+	}
+}
+
 bool Entity::IsStealthed(){
 	return  control_effects.Has(CONTROL_EFFECT_TYPE_STEALTH);
 }
@@ -3553,6 +3668,10 @@ bool Entity::IsImmune(int8 type){
 void Entity::RemoveEffectsFromLuaSpell(LuaSpell* spell){
 	if (!spell)
 		return;
+
+	// the spell that set a feign is going: the feign goes with it, even if its script forgets to clear it
+	if (GetFeignSpellToken() == (uintptr_t)spell)
+		ClearFeign();
 
 	if (spell->effect_flags.none())
 		return;
