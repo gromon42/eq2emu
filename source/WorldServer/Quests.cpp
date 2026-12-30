@@ -757,6 +757,16 @@ bool Quest::CheckQuestChatUpdate(int32 id, bool update){
 	return ret;
 }
 
+void Quest::GetOpenChatSteps(int32 spawn_db_id, vector<int32>& step_ids){
+	MQuestSteps.lock();
+	for(int32 i=0;i<quest_steps.size(); i++){
+		QuestStep* step = quest_steps[i];
+		if(step && step->GetStepType() == QUEST_STEP_TYPE_CHAT && !step->Complete() && step->CheckStepReferencedID(spawn_db_id))
+			step_ids.push_back(step->GetStepID());
+	}
+	MQuestSteps.unlock();
+}
+
 bool Quest::CheckQuestItemUpdate(int32 id, int8 quantity){
 	QuestStep* step = 0;
 	bool ret = false;

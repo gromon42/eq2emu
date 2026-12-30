@@ -167,6 +167,8 @@ public:
 	bool				CheckQuestReferencedSpawns(Spawn* spawn);
 	bool				CheckQuestKillUpdate(Spawn* spawn, bool update = true, bool killer_in_encounter = true);
 	bool				CheckQuestChatUpdate(int32 id, bool update = true);
+	// ids of this quest's unfinished CHAT steps aimed at the spawn database id
+	void				GetOpenChatSteps(int32 spawn_db_id, vector<int32>& step_ids);
 	bool				CheckQuestItemUpdate(int32 id, int8 quantity = 1);
 	bool				CheckQuestLocationUpdate(float char_x, float char_y, float char_z, int32 zone_id);
 	bool				CheckQuestSpellUpdate(Spell* spell);

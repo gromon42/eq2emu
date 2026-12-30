@@ -379,6 +379,9 @@ void LuaInterface::DestroySpawnScripts() {
 	spawn_inverse_scripts.clear();
 	spawn_scripts_mutex.clear();
 	MSpawnScripts.releasewritelock(__FUNCTION__, __LINE__);
+
+	std::lock_guard<std::mutex> lock(MSpawnScriptNumbers);
+	spawn_script_numbers.clear();
 }
 
 void LuaInterface::DestroyZoneScripts()  {
@@ -3180,6 +3183,98 @@ bool LuaInterface::SpellScriptDealsDamage(const std::string& file_name) {
 	bool deals_damage = contents.str().find("SpellDamage") != std::string::npos;
 	spell_scripts_dealing_damage[file_name] = deals_damage;
 	return deals_damage;
+}
+
+void LuaInterface::CollectScriptNumbers(const std::string& path, std::set<int32>& numbers, std::set<std::string>& visited, int8 depth) {
+	if (depth > 8 || !visited.insert(path).second)
+		return;
+
+	std::ifstream file(path);
+	if (!file.is_open())
+		return;
+	std::stringstream contents;
+	contents << file.rdbuf();
+	const std::string text = contents.str();
+	size_t len = text.length();
+
+	size_t i = 0;
+	while (i < len) {
+		unsigned char c = text[i];
+		if (isalpha(c) || c == '_') {
+			size_t start = i;
+			while (i < len && (isalnum((unsigned char)text[i]) || text[i] == '_'))
+				i++;
+			std::string word = text.substr(start, i - start);
+			if (word != "require" && word != "dofile")
+				continue;
+			// require "a/b", require("a.b"), dofile("a/b.lua")
+			size_t p = i;
+			while (p < len && (isspace((unsigned char)text[p]) || text[p] == '('))
+				p++;
+			if (p >= len || (text[p] != '"' && text[p] != '\''))
+				continue;
+			char quote = text[p];
+			size_t end = text.find(quote, p + 1);
+			if (end == std::string::npos)
+				continue;
+			std::string loaded = text.substr(p + 1, end - p - 1);
+			if (loaded.length() < 4 || loaded.compare(loaded.length() - 4, 4, ".lua") != 0) {
+				if (word == "require") {
+					for (size_t k = 0; k < loaded.length(); k++) {
+						if (loaded[k] == '.')
+							loaded[k] = '/';
+					}
+				}
+				loaded.append(".lua");
+			}
+			CollectScriptNumbers(loaded, numbers, visited, depth + 1);
+			continue;
+		}
+		if (isdigit(c)) {
+			size_t start = i;
+			while (i < len && (isalnum((unsigned char)text[i]) || text[i] == '_'))
+				i++;
+			bool decimal = (i < len && text[i] == '.' && i + 1 < len && isdigit((unsigned char)text[i + 1]))
+				|| (start > 0 && text[start - 1] == '.' && !(start > 1 && text[start - 2] == '.'));
+			if (decimal) {
+				while (i < len && (isalnum((unsigned char)text[i]) || text[i] == '.'))
+					i++;
+				continue;
+			}
+			size_t digits = i - start;
+			bool all_digits = true;
+			for (size_t k = start; k < i; k++) {
+				if (!isdigit((unsigned char)text[k])) {
+					all_digits = false;
+					break;
+				}
+			}
+			if (all_digits && digits <= 9)
+				numbers.insert((int32)strtoul(text.substr(start, digits).c_str(), 0, 10));
+			continue;
+		}
+		i++;
+	}
+}
+
+bool LuaInterface::SpawnScriptMentionsQuest(const std::string& script_path, int32 quest_id) {
+	if (script_path.length() == 0)
+		return false;
+
+	std::lock_guard<std::mutex> lock(MSpawnScriptNumbers);
+	auto itr = spawn_script_numbers.find(script_path);
+	if (itr == spawn_script_numbers.end()) {
+		std::ifstream probe(script_path);
+		if (!probe.is_open())
+			return false; // not cached: a script added later is read on the next talk
+		probe.close();
+
+		std::set<int32> numbers;
+		std::set<std::string> visited;
+		CollectScriptNumbers(script_path, numbers, visited, 0);
+		itr = spawn_script_numbers.insert(std::make_pair(script_path, numbers)).first;
+	}
+	return itr->second.count(quest_id) > 0;
 }
 
 void LuaInterface::ReleaseUnusedSpell(LuaSpell*& spell) {

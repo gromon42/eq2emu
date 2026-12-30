@@ -7190,14 +7190,42 @@ void Client::CheckPlayerQuestsKillUpdate(Spawn* spawn, bool killer_in_encounter)
 		GetCurrentZone()->SendAllSpawnsForVisChange(this);
 }
 
+// Talking to a spawn (hail, conversation choice) completes the player's open CHAT steps aimed at it, unless the
+// spawn's script mentions that quest (see LuaInterface::SpawnScriptMentionsQuest): those turn-ins stay with the
+// script. The step is queued exactly like a script's SetStepComplete, so the step's complete action, the journal
+// update and the quest-required spawns follow the same path.
 void Client::CheckPlayerQuestsChatUpdate(Spawn* spawn) {
-	vector<Quest*>* quest_updates = player->CheckQuestsChatUpdate(spawn);
-	if (quest_updates) {
-		for (int32 i = 0; i < quest_updates->size(); i++)
-			SendQuestUpdate(quest_updates->at(i));
-		GetCurrentZone()->SendQuestUpdates(this);
+	if (!spawn || !player || spawn->IsPlayer() || !spawn->Alive())
+		return;
+
+	ZoneServer* zone = GetCurrentZone();
+	if (!zone || spawn->GetZone() != zone)
+		return;
+
+	int32 spawn_db_id = spawn->GetDatabaseID();
+	if (spawn_db_id == 0)
+		return;
+
+	if (spawn->GetDistance(player) >= rule_manager.GetZoneRule(GetCurrentZoneID(), R_Spawn, HailDistance)->GetInt32())
+		return;
+
+	vector<pair<int32, int32> > steps;
+	player->GetOpenChatSteps(spawn_db_id, steps);
+	if (steps.empty())
+		return;
+
+	const char* script_name = spawn->GetSpawnScript();
+	string script = script_name ? script_name : "";
+	for (int32 i = 0; i < steps.size(); i++) {
+		int32 quest_id = steps[i].first;
+		int32 step_id = steps[i].second;
+		if (script.length() > 0 && lua_interface && lua_interface->SpawnScriptMentionsQuest(script, quest_id)) {
+			LogWrite(CCLIENT__DEBUG, 0, "Client", "Chat step %u of quest %u left to %s (the script mentions the quest)", step_id, quest_id, script.c_str());
+			continue;
+		}
+		LogWrite(CCLIENT__DEBUG, 0, "Client", "%s talked to %s (%u): completing chat step %u of quest %u", player->GetName(), spawn->GetName(), spawn_db_id, step_id, quest_id);
+		AddPendingQuestUpdate(quest_id, step_id);
 	}
-	safe_delete(quest_updates);
 }
 
 void Client::CheckPlayerQuestsItemUpdate(Item* item) {
@@ -13758,6 +13786,7 @@ void Client::HandleDialogSelectMsg(int32 conversation_id, int32 response_index) 
 				}
 				else {
 					GetCurrentZone()->CallSpawnScript(spawn, SPAWN_SCRIPT_CONVERSATION, player, conversation.c_str());
+					CheckPlayerQuestsChatUpdate(spawn);
 				}
 			}
 			else if (item && lua_interface && item->GetItemScript())
