@@ -322,12 +322,20 @@ public:
 	/// <summary>Check the given enities queue for the spell, if found remove, if not found add</summary>
 	/// <param name='spell'>Spell to check for</param>
 	/// <param name='caster'>Entity's queue to check, if not player function does nothing</param>
-	bool CheckSpellQueue(Spell* spell, Entity* caster);
+	bool CheckSpellQueue(Spell* spell, Entity* caster, bool toggle = true);
 
 	/// <summary>Checks to see if the entity can cast the spell </summary>
 	/// <param name='spell'>The spell being cast</param>
 	/// <param name='caster'>The entity casting the spell </param>
 	bool IsReady(Spell* spell, Entity* caster);
+
+	/// <summary>Starts a player's ability recovery after a completed cast: recovery (tenths of a second) shortened by ABILITYRECOVERYSPEED</summary>
+	/// <param name='spell'>The LuaSpell whose cast just completed; script casts and tradeskill spells start no recovery</param>
+	void StartRecovery(LuaSpell* spell);
+
+	/// <summary>True while the entity is in the ability recovery of its last completed cast; a hotbar ability sent meanwhile is queued</summary>
+	/// <param name='caster'>The entity to check</param>
+	bool IsRecovering(Entity* caster);
 
 	/// <summary>Send the spell book update packet to the given client</summary>
 	/// <param name='client'>Client to send the packet to</param>
