@@ -1410,6 +1410,14 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 			break;
 		int32 quest_id = 0;
 		memcpy(&quest_id, app->pBuffer, sizeof(int32));
+		if (opcode == OP_QuestJournalOpenMsg) {
+			// the quest opened in the journal becomes the helper quest (current_quest_id), saved as character_quests.current_quest
+			GetPlayer()->MPlayerQuests.readlock(__FUNCTION__, __LINE__);
+			Quest* opened = GetPlayer()->GetQuest(quest_id);
+			if (opened && !opened->GetTurnedIn())
+				current_quest_id = quest_id;
+			GetPlayer()->MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);
+		}
 		GetPlayer()->SendQuest(quest_id);
 		break;
 	}
@@ -7528,6 +7536,8 @@ void Client::SendQuestUpdate(Quest* quest) {
 			lua_interface->CallQuestFunction(quest, quest->GetCompleteAction(), player);
 			SendQuestJournalUpdate(quest, true);
 		}
+		if (updated && HelperFollowsJournal(quest->GetQuestID()))
+			SendQuestJournal();
 		if (quest->GetCompleted()) {
 			if (quest->GetQuestReturnNPC() > 0)
 				GetCurrentZone()->SendSpawnChangesByDBID(quest->GetQuestReturnNPC(), this, false, true);
@@ -7538,6 +7548,13 @@ void Client::SendQuestUpdate(Quest* quest) {
 		updates->clear();
 	}
 
+}
+
+// Clients up to 561 have no display_quest_helper in WS_QuestJournalReply: their helper shows the quest of the last
+// reply, or the visible_quest_id of the next journal update. After a reply for another quest, a journal update
+// (visible_quest_id = current_quest_id) puts the helper back on the quest the player opened in the journal.
+bool Client::HelperFollowsJournal(int32 updated_quest_id) {
+	return GetVersion() <= 561 && current_quest_id != 0 && current_quest_id != updated_quest_id;
 }
 
 void Client::SendQuestJournal(bool all_quests, Client* client, bool updated) {
@@ -8003,7 +8020,8 @@ void Client::DisplayRandomizeFeatures(int32 flags) {
 }
 
 void Client::GiveQuestReward(Quest* quest, bool has_displayed) {
-	current_quest_id = 0;
+	if (current_quest_id == quest->GetQuestID())
+		current_quest_id = 0;
 
 	if (!quest->GetQuestTemporaryState() && !has_displayed)
 	{
@@ -8041,6 +8059,7 @@ void Client::GiveQuestReward(Quest* quest, bool has_displayed) {
 		int64 total_coins = quest->GetGeneratedCoin();
 		if (total_coins > 0)
 			AwardCoins(total_coins, std::string("for completing ").append(quest->GetName()));
+		GrantQuestRewardSpells(quest);
 
 		player->RemoveQuest(quest->GetQuestID(), false);
 	}
@@ -8050,6 +8069,49 @@ void Client::GiveQuestReward(Quest* quest, bool has_displayed) {
 
 	if (!has_displayed) {
 		RemovePlayerQuest(quest->GetQuestID(), true, false);
+	}
+}
+
+void Client::GrantQuestRewardSpells(Quest* quest) {
+	if (!quest || !player)
+		return;
+
+	vector<pair<int32, int8> >* reward_spells = quest->GetRewardSpells();
+	if (!reward_spells || reward_spells->size() == 0)
+		return;
+
+	bool granted = false;
+	for (int32 i = 0; i < reward_spells->size(); i++) {
+		int32 spell_id = reward_spells->at(i).first;
+		int8 tier = reward_spells->at(i).second;
+		if (player->HasSpell(spell_id, tier, true))
+			continue;
+
+		Spell* spell = master_spell_list.GetSpell(spell_id, tier);
+		if (!spell || !spell->GetSpellData()) {
+			LogWrite(CCLIENT__ERROR, 0, "Client", "Quest %u rewards spell %u tier %u, which isn't loaded", quest->GetQuestID(), spell_id, tier);
+			continue;
+		}
+
+		// a lower tier keeps its spell book slot, as when scribing
+		if (player->HasSpell(spell_id, 255)) {
+			int8 old_slot = player->GetSpellSlot(spell_id);
+			player->RemoveSpellBookEntry(spell_id);
+			player->AddSpellBookEntry(spell_id, tier, old_slot, spell->GetSpellData()->spell_book_type, spell->GetSpellData()->linked_timer, true);
+		}
+		else
+			player->AddSpellBookEntry(spell_id, tier, player->GetFreeSpellBookSlot(spell->GetSpellData()->spell_book_type), spell->GetSpellData()->spell_book_type, spell->GetSpellData()->linked_timer, true);
+		player->UnlockSpell(spell);
+		SendSpellUpdate(spell);
+		Message(CHANNEL_REWARD, "Vous apprenez %s.", spell->GetName());
+		LogWrite(CCLIENT__DEBUG, 0, "Client", "%s learns spell %u tier %u from quest %u", player->GetName(), spell_id, tier, quest->GetQuestID());
+		granted = true;
+	}
+
+	if (granted) {
+		EQ2Packet* outapp = player->GetSpellBookUpdatePacket(GetVersion());
+		if (outapp)
+			QueuePacket(outapp);
 	}
 }
 

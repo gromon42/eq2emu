@@ -420,6 +420,8 @@ public:
 	void	TargetSpawn(Spawn* spawn);
 	void	ReloadQuests();
 	int32	GetCurrentQuestID() { return current_quest_id; }
+	void	SetCurrentQuestID(int32 quest_id) { current_quest_id = quest_id; }
+	bool	HelperFollowsJournal(int32 updated_quest_id);
 	void	SetLuaDebugClient(bool val);
 	void	SetMerchantTransaction(Spawn* spawn);
 	int32 GetMerchantTransactionID();
@@ -738,6 +740,8 @@ public:
 	void	SaveSpells();
 
 	void	GiveQuestReward(Quest* quest, bool has_displayed = false);
+	// scribes the quest's reward spells the player doesn't know at that tier or higher, and sends the spell book
+	void	GrantQuestRewardSpells(Quest* quest);
 
 	void	SendReplaceWidget(int32 widget_id, bool delete_widget, float x = 0.0f, float y = 0.0f, float z = 0.0f, int32 grid_id = 0);
 	void	ProcessZoneIgnoreWidgets();

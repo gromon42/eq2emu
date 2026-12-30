@@ -155,6 +155,9 @@ public:
 	void				SetRewardComment(string comment);
 	void				SetRewardXP(int32 xp);
 	void                SetRewardTSXP(int32 xp) { reward_tsexp = xp; }
+	// a spell granted on completion: quest_details type Reward, subtype Spell, value = spell id, quantity = tier
+	void				AddRewardSpell(int32 spell_id, int8 tier) { reward_spells.push_back(make_pair(spell_id, tier)); }
+	vector<pair<int32, int8> >*	GetRewardSpells() { return &reward_spells; }
 
 	bool				AddQuestStep(QuestStep* step);
 	QuestStep*			AddQuestStep(int32 id, int8 in_type, string in_description, vector<int32>* in_ids, int32 in_quantity, const char* in_task_group = 0, vector<Location>* in_locations = 0, float in_max_variation = 0, float in_percentage = 0,int32 in_usableitemid = 0, bool in_is_self_only = false);
@@ -402,6 +405,7 @@ protected:
 	string				reward_comment;
 	int32				reward_exp;
 	int32               reward_tsexp;
+	vector<pair<int32, int8> > reward_spells;
 	vector<QuestStep*>	step_updates;
 	vector<QuestStep*>	step_failures;
 	map<int32, QuestStep*> quest_step_map;

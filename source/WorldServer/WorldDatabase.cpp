@@ -2991,10 +2991,11 @@ void WorldDatabase::LoadCharacterQuestProgress(Client* client){
 void WorldDatabase::LoadCharacterQuests(Client* client){
 	LogWrite(PLAYER__DEBUG, 0, "Player", "Loading Character Quests...");
 	Query query;
-	MYSQL_RES* result = query.RunQuery2(Q_SELECT, "SELECT quest_id, DAY(given_date), MONTH(given_date), YEAR(given_date), DAY(completed_date), MONTH(completed_date), YEAR(completed_date), quest_giver, tracked, quest_flags, hidden, UNIX_TIMESTAMP(given_date), UNIX_TIMESTAMP(completed_date), complete_count, status_to_earn FROM character_quests WHERE char_id=%u ORDER BY current_quest", client->GetCharacterID());
+	MYSQL_RES* result = query.RunQuery2(Q_SELECT, "SELECT quest_id, DAY(given_date), MONTH(given_date), YEAR(given_date), DAY(completed_date), MONTH(completed_date), YEAR(completed_date), quest_giver, tracked, quest_flags, hidden, UNIX_TIMESTAMP(given_date), UNIX_TIMESTAMP(completed_date), complete_count, status_to_earn, current_quest FROM character_quests WHERE char_id=%u ORDER BY current_quest", client->GetCharacterID());
 	if(result && mysql_num_rows(result) > 0) {
 		MYSQL_ROW row;
 		Quest* quest = 0;
+		int32 saved_current_quest = 0;
 		while(result && (row = mysql_fetch_row(result))){
 			quest = master_quest_list.GetQuest(atoul(row[0]));
 			if(quest) {
@@ -3043,6 +3044,8 @@ void WorldDatabase::LoadCharacterQuests(Client* client){
 					quest->SetQuestFlags(atoul(row[9]));
 					quest->SetHidden(atoi(row[10]) == 1 ? true : false);
 					client->AddPlayerQuest(quest, false, false);
+					if (row[15] && atoi(row[15]) == 1)
+						saved_current_quest = quest->GetQuestID();
 				}
 				quest->SetSaveNeeded(false);
 
@@ -3052,6 +3055,8 @@ void WorldDatabase::LoadCharacterQuests(Client* client){
 					lua_interface->CallQuestFunction(quest, "Reload", client->GetPlayer(), 0);
 			}
 		}
+		// AddPlayerQuest made the last loaded quest current; keep only the saved helper quest
+		client->SetCurrentQuestID(saved_current_quest);
 		LoadCharacterQuestProgress(client);
 	}
 }
@@ -5669,6 +5674,8 @@ void WorldDatabase::LoadQuestDetails(Quest* quest) {
 				quest->SetRewardXP(value);
 			else if (subtype == "TSExperience")
 				quest->SetRewardTSXP(value);
+			else if (subtype == "Spell")
+				quest->AddRewardSpell(value, quantity > 0 ? quantity : 1);
 		}
 	}
 }
