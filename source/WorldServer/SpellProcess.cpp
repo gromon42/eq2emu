@@ -427,7 +427,7 @@ void SpellProcess::CheckRecast(Spell* spell, Entity* caster, float timer_overrid
 				((Player*)caster)->UnlockSpell(spell);
 			}
 			else {
-				((Player*)caster)->LockSpell(spell, (int16)(recast_time));
+				((Player*)caster)->LockSpell(spell, recast_time);
 			}
 			if (check_linked_timers && spell->GetSpellData()->linked_timer > 0) {
 				vector<Spell*> linkedSpells = ((Player*)caster)->GetSpellBookSpellsByTimer(spell, spell->GetSpellData()->linked_timer);
@@ -792,7 +792,7 @@ void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
 			CheckRecast(spell->spell, client->GetPlayer());
 		else if(spell->caster && spell->caster->IsPlayer())
 		{
-			((Player*)spell->caster)->LockSpell(spell->spell, (int16)(spell->spell->CalculateRecastTimer(spell->caster)));
+			((Player*)spell->caster)->LockSpell(spell->spell, spell->spell->CalculateRecastTimer(spell->caster));
 		}
 		PacketStruct* packet = configReader.getStruct("WS_FinishCastSpell", client->GetVersion());
 		if(packet){
