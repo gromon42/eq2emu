@@ -1149,8 +1149,10 @@ EQ2Packet* Spell::SerializeSpell(Client* client, bool display, bool trait_displa
 		safe_delete_array(data3);
 		safe_delete(packet);
 	}
-	else
+	else {
 		outapp = packet->serialize();
+		safe_delete(packet);
+	}
 	//DumpPacket(outapp);
 	return outapp;
 }
