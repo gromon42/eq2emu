@@ -4683,6 +4683,8 @@ void Client::Message(int8 type, const char* message, ...) {
 void Client::Disconnect(bool send_disconnect)
 {
 	LogWrite(CCLIENT__DEBUG, 0, "CClient", "Client Disconnect...");
+	if (!IsZoning())
+		timestamp_flag |= LEVEL_UPDATE_FLAG | RACE_UPDATE_FLAG | CLASS_UPDATE_FLAG | GENDER_UPDATE_FLAG | ZONE_UPDATE_FLAG;
 	this->Save();
 	this->GetPlayer()->WritePlayerStatistics();
 
@@ -5305,13 +5307,23 @@ float Client::DistanceFrom(Client* client) {
 	return ret;
 }
 
-void Client::DetermineCharacterUpdates() {
+void Client::DetermineCharacterUpdates(bool full_row) {
+	if (!player)
+		return;
+
+	int8 flag = GetTimeStampFlag();
+	if (full_row)
+		flag |= LEVEL_UPDATE_FLAG | RACE_UPDATE_FLAG | CLASS_UPDATE_FLAG | GENDER_UPDATE_FLAG | ZONE_UPDATE_FLAG;
+
+	// While zoning, current_zone is still the zone being left; the destination's login sends the zone.
+	if (IsZoning() || !GetCurrentZone())
+		flag &= ~ZONE_UPDATE_FLAG;
+
 	ServerPacket* outpack = new ServerPacket(ServerOP_BasicCharUpdate, sizeof(CharDataUpdate_Struct));
 	CharDataUpdate_Struct* cdu = (CharDataUpdate_Struct*)outpack->pBuffer;
 	cdu->account_id = GetAccountID();
 	cdu->char_id = GetCharacterID();
 	int32 timestamp = Timer::GetUnixTimeStamp();
-	int8 flag = GetTimeStampFlag();
 	if (flag & LEVEL_UPDATE_FLAG)
 	{
 		cdu->update_field = LEVEL_UPDATE_FLAG;
@@ -5380,6 +5392,8 @@ void Client::DetermineCharacterUpdates() {
 		loginserver.SendPacket(outpack);
 		safe_delete(outpack);
 	}
+
+	timestamp_flag &= ~flag;
 
 	database.UpdateCharacterTimeStamp(GetAccountID(), GetCharacterID(), timestamp);
 
@@ -12431,6 +12445,9 @@ bool Client::HandleNewLogin(int32 account_id, int32 access_code)
 				database.loadCharacterProperties(this, true);
 				// vault slots
 				RefreshVaultSlotCount();
+
+				if (GetCharacterID())
+					DetermineCharacterUpdates(true);
 				
 				const char* zone_script = world.GetZoneScript(GetCurrentZone()->GetZoneID());
 				if (zone_script && lua_interface)
