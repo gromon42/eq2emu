@@ -2481,7 +2481,7 @@ int32 World::CreateGuild(const char* guild_name, Client* leader, int32 group_id)
 			for (itr = members->begin(); itr != members->end(); itr++) {
 				gmi = *itr;
 				if (gmi->client && gmi->client != leader && !gmi->client->GetPlayer()->GetGuild())
-					guild->InvitePlayer(gmi->client, leader->GetPlayer()->GetName());
+					guild->InvitePlayer(leader, gmi->client->GetPlayer()->GetName());
 			}
 			group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
 		}
