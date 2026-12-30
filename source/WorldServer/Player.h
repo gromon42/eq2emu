@@ -978,7 +978,7 @@ public:
 	void UnlockAllSpells(bool modify_recast = false, Spell* exception = 0);
 
 	/// <summary>Locks the given spell as well as all spells with a shared timer</summary>
-	void LockSpell(Spell* spell, int16 recast);
+	void LockSpell(Spell* spell, int32 recast);
 
 	/// <summary>Unlocks the given spell as well as all spells with shared timers</summary>
 	void UnlockSpell(Spell* spell);
@@ -1237,9 +1237,9 @@ private:
 
 	/// <summary></summary>
 	void ModifySpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast = true, int16 recast = 0);
-	void AddSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast = true, int16 recast = 0);
-	void RemoveSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast = true, int16 recast = 0);
-	void SetSpellEntryRecast(SpellBookEntry* spell, bool modify_recast, int16 recast);
+	void AddSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast = true, int32 recast = 0);
+	void RemoveSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast = true, int32 recast = 0);
+	void SetSpellEntryRecast(SpellBookEntry* spell, bool modify_recast, int32 recast);
 
 	//The following variables are for serializing spawn packets
 	PacketStruct* spawn_pos_struct;

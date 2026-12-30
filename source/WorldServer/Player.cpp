@@ -2513,7 +2513,7 @@ void Player::UnlockAllSpells(bool modify_recast, Spell* exception) {
 	MSpellsBook.releasewritelock(__FUNCTION__, __LINE__);
 }
 
-void Player::LockSpell(Spell* spell, int16 recast) {
+void Player::LockSpell(Spell* spell, int32 recast) {
 	vector<SpellBookEntry*>::iterator itr;
 	SpellBookEntry* spell2;
 	
@@ -2643,14 +2643,14 @@ void Player::ModifySpellStatus(SpellBookEntry* spell, sint16 value, bool modify_
 	}
 }
 
-void Player::AddSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast, int16 recast) {
+void Player::AddSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast, int32 recast) {
 	SetSpellEntryRecast(spell, modify_recast, recast);
 	if (modify_recast || spell->recast_available <= Timer::GetCurrentTime2() || value == 4) {
 		spell->status = spell->status | value;
 	}
 }
 
-void Player::RemoveSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast, int16 recast) {
+void Player::RemoveSpellStatus(SpellBookEntry* spell, sint16 value, bool modify_recast, int32 recast) {
 	SetSpellEntryRecast(spell, modify_recast, recast);
 	if (modify_recast || spell->recast_available <= Timer::GetCurrentTime2() || value == 4) {
 		spell->status = spell->status & ~value;
@@ -2671,7 +2671,7 @@ void Player::SetSpellStatus(Spell* spell, int8 status){
 	MSpellsBook.unlock();
 }
 
-void Player::SetSpellEntryRecast(SpellBookEntry* spell, bool modify_recast, int16 recast) {
+void Player::SetSpellEntryRecast(SpellBookEntry* spell, bool modify_recast, int32 recast) {
 	if (modify_recast) {
 		spell->recast = recast / 100;
 		Spell* spell_ = master_spell_list.GetSpell(spell->spell_id, spell->tier);
