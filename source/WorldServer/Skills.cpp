@@ -189,6 +189,27 @@ void PlayerSkillList::SetSkillCapsByType(int8 type, int16 value){
 	}
 }
 
+/*
+ * Sets the untyped skills (SKILL_TYPE_UNTYPED) to the given value and cap, as level-up does for the armour and
+ * weapon types. Combat and equip code only tests that these skills are known, never their value.
+ * Disarm Trap trains by use (its value sets the disarm chance), so only its cap moves; Tinkering and Adorning
+ * are tradeskill skills and are left alone.
+ */
+void PlayerSkillList::SetUntypedSkills(int16 value){
+	map<int32, Skill*>::iterator itr;
+	for(itr = skills.begin(); itr != skills.end(); itr++){
+		Skill* skill = itr->second;
+		if(!skill || skill->skill_type != SKILL_TYPE_UNTYPED)
+			continue;
+		if(skill->skill_id == SKILL_ID_TINKERING || skill->skill_id == SKILL_ID_ADORNING)
+			continue;
+
+		SetSkillCap(skill, value);
+		if(skill->skill_id != SKILL_ID_DISARM_TRAP)
+			SetSkill(skill, value, false);
+	}
+}
+
 void PlayerSkillList::IncreaseSkillCapsByType(int8 type, int16 value){
 	map<int32, Skill*>::iterator itr;
 	for(itr = skills.begin(); itr != skills.end(); itr++){

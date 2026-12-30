@@ -44,6 +44,8 @@
 #define SKILL_TYPE_COMBAT 16
 #define SKILL_TYPE_WEAPON 17
 #define SKILL_TYPE_TSKNOWLEDGE 18
+// skills the skills table leaves without a type: weapon, armour and shield names, Spell Avoidance, class masteries
+#define SKILL_TYPE_UNTYPED 0
 
 #define SKILL_TYPE_GENERAL_DOF 11
 #define SKILL_TYPE_LANGUAGE_DOF 12
@@ -71,6 +73,10 @@
 #define SKILL_ID_GREATSWORD 2292577688 // aka 2h slashing
 #define SKILL_ID_GREATSPEAR 2380184628 // aka 2h piercing
 #define SKILL_ID_STAFF		3180399725 // aka 2h crushing
+
+#define SKILL_ID_DISARM_TRAP 2200201799
+#define SKILL_ID_TINKERING 1038997614
+#define SKILL_ID_ADORNING 931275816
 
 /* Each SkillBonus is comprised of multiple possible skill bonus values.  This is so one spell can modify
    more than one skill */
@@ -147,6 +153,7 @@ public:
 	void IncreaseSkillCapsByType(int8 type, int16 value);
 	void SetSkillCapsByType(int8 type, int16 value);
 	void SetSkillValuesByType(int8 type, int16 value, bool send_update = true);
+	void SetUntypedSkills(int16 value);
 	void AddSkillUpdateNeeded(Skill* skill);
 
 	void AddSkillBonus(int32 spell_id, int32 skill_id, float value);

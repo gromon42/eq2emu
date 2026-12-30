@@ -6426,6 +6426,9 @@ void Player::AddClassChangeSkills() {
 				break;
 		}
 	}
+
+	// untyped skills (old and new) follow the level too
+	player_skills->SetUntypedSkills(skill_cap);
 }
 
 void Player::AddSkillBonus(int32 spell_id, int32 skill_id, float value) {
