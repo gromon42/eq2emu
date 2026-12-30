@@ -42,6 +42,8 @@ extern RuleManager rule_manager;
 extern LuaInterface* lua_interface;
 extern World world;
 
+#define PROC_CHAIN_MAX_DEPTH 8
+
 /* ******************************************************************************
 
 DamageSpawn() - Damage equation
@@ -1327,27 +1329,29 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 			}
 			victim->CheckProcs(PROC_TYPE_DAMAGED, this);
 
-			if (IsPlayer()) {
-				switch (damage_type) {
-				case DAMAGE_PACKET_DAMAGE_TYPE_SLASH:
-				case DAMAGE_PACKET_DAMAGE_TYPE_CRUSH:
-				case DAMAGE_PACKET_DAMAGE_TYPE_PIERCE:
-					if (((Player*)this)->GetPlayerStatisticValue(STAT_PLAYER_HIGHEST_MELEE_HIT) < damage)
-						((Player*)this)->UpdatePlayerStatistic(STAT_PLAYER_HIGHEST_MELEE_HIT, damage, true);
-					victim->CheckProcs(PROC_TYPE_DAMAGED_MELEE, this);
-					break;
-				case DAMAGE_PACKET_DAMAGE_TYPE_HEAT:
-				case DAMAGE_PACKET_DAMAGE_TYPE_COLD:
-				case DAMAGE_PACKET_DAMAGE_TYPE_MAGIC:
-				case DAMAGE_PACKET_DAMAGE_TYPE_MENTAL:
-				case DAMAGE_PACKET_DAMAGE_TYPE_DIVINE:
-				case DAMAGE_PACKET_DAMAGE_TYPE_DISEASE:
-				case DAMAGE_PACKET_DAMAGE_TYPE_POISON:
-					if (((Player*)this)->GetPlayerStatisticValue(STAT_PLAYER_HIGHEST_MAGIC_HIT) < damage)
-						((Player*)this)->UpdatePlayerStatistic(STAT_PLAYER_HIGHEST_MAGIC_HIT, damage, true);
-					victim->CheckProcs(PROC_TYPE_DAMAGED_MAGIC, this);
-					break;
-				}
+			// "when hit" procs fire for any attacker; only the hit statistics are player-only.
+			// A proc may kill or despawn this attacker: spawns are deleted later through the
+			// zone's pending-delete list, and DamageSpawn returns early on a dead victim, so
+			// `this` stays valid for the rest of this call.
+			switch (damage_type) {
+			case DAMAGE_PACKET_DAMAGE_TYPE_SLASH:
+			case DAMAGE_PACKET_DAMAGE_TYPE_CRUSH:
+			case DAMAGE_PACKET_DAMAGE_TYPE_PIERCE:
+				if (IsPlayer() && ((Player*)this)->GetPlayerStatisticValue(STAT_PLAYER_HIGHEST_MELEE_HIT) < damage)
+					((Player*)this)->UpdatePlayerStatistic(STAT_PLAYER_HIGHEST_MELEE_HIT, damage, true);
+				victim->CheckProcs(PROC_TYPE_DAMAGED_MELEE, this);
+				break;
+			case DAMAGE_PACKET_DAMAGE_TYPE_HEAT:
+			case DAMAGE_PACKET_DAMAGE_TYPE_COLD:
+			case DAMAGE_PACKET_DAMAGE_TYPE_MAGIC:
+			case DAMAGE_PACKET_DAMAGE_TYPE_MENTAL:
+			case DAMAGE_PACKET_DAMAGE_TYPE_DIVINE:
+			case DAMAGE_PACKET_DAMAGE_TYPE_DISEASE:
+			case DAMAGE_PACKET_DAMAGE_TYPE_POISON:
+				if (IsPlayer() && ((Player*)this)->GetPlayerStatisticValue(STAT_PLAYER_HIGHEST_MAGIC_HIT) < damage)
+					((Player*)this)->UpdatePlayerStatistic(STAT_PLAYER_HIGHEST_MAGIC_HIT, damage, true);
+				victim->CheckProcs(PROC_TYPE_DAMAGED_MAGIC, this);
+				break;
 			}
 		}
 	}
@@ -2079,10 +2083,34 @@ void Entity::CheckProcs(int8 type, Spawn* target) {
 	MProcList.releasereadlock(__FUNCTION__, __LINE__);
 
 
+	// Procs can chain (a damage shield hits back, which fires the attacker's own "when hit" proc).
+	// CastProc write-locks the spell's script mutex, which is not recursive: a chain that comes back
+	// to a spell already running on this thread would deadlock the zone. Skip such procs and cap the
+	// chain depth so two entities can never ping-pong procs forever.
+	static thread_local LuaSpell* procs_running[PROC_CHAIN_MAX_DEPTH];
+	static thread_local int8 procs_running_count = 0;
+
 	vector<Proc*>::iterator proc_itr;
 	for (proc_itr = tmpList.begin(); proc_itr != tmpList.end();) {
 		Proc* tmpProc = *proc_itr;
-		CastProc(tmpProc, type, target);
+
+		bool already_running = false;
+		for (int8 i = 0; i < procs_running_count; i++) {
+			if (tmpProc->spell && procs_running[i] == tmpProc->spell) {
+				already_running = true;
+				break;
+			}
+		}
+
+		if (!already_running && procs_running_count < PROC_CHAIN_MAX_DEPTH) {
+			procs_running[procs_running_count++] = tmpProc->spell;
+			CastProc(tmpProc, type, target);
+			procs_running_count--;
+		}
+		else {
+			LogWrite(COMBAT__DEBUG, 0, "Proc", "Skipped a chained proc (type %u) on %s: spell already running or chain too deep", type, GetName());
+		}
+
 		proc_itr++;
 		safe_delete(tmpProc);
 	}
