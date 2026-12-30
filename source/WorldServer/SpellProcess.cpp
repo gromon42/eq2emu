@@ -188,18 +188,30 @@ void SpellProcess::Process(){
 			spell = itr->value;
 			if (!spell->spell->GetSpellData()->duration_until_cancel && spell->timer.Check()){
 				spell->num_calls++;
+				int64 tick_ms = (int64)spell->spell->GetSpellData()->call_frequency * 100;
+				int64 duration_ms = (int64)spell->spell->GetSpellData()->duration1 * 100;
+				// past the last tick the timer was set to the end time (below): this is the expiry, with no extra tick
+				if (tick_ms > 0 && spell->end_time > 0 && tick_ms * (spell->num_calls - 1) > duration_ms) {
+					DeleteCasterSpell(spell, "expired");
+				}
 				// ProcessSpell(spell, flase) will atempt to call the tick() function in the lua script
 				// if there is no tick function it will return false, this will cause the server to crash in the event
 				// of a spell that has a duration but is not a "until canceled" spell or a spell with a tick (tradeskill buffs)
 				// to counter this check to see if the spell has a call_frequency > 0 before we call ProcessSpell()
-				if (spell->spell->GetSpellData()->call_frequency > 0 && !ProcessSpell(spell, false)) {
+				else if (tick_ms > 0 && !ProcessSpell(spell, false)) {
 					DeleteCasterSpell(spell, "expired");
 				}
-				// num_calls starts at 1 after cast(), so timer * num_calls is the time of the next tick: end once it would
-				// fall past the duration, which keeps the tick that lands exactly on it (24 s at 4 s: 6 ticks, not 5)
-				else if (((spell->timer.GetDuration() * spell->num_calls) > spell->spell->GetSpellData()->duration1 * 100) || 
-						 (spell->restored && (spell->timer.GetSetAtTrigger() * spell->num_calls) >= spell->spell->GetSpellData()->duration1 * 100))
-					DeleteCasterSpell(spell, "expired");
+				// num_calls starts at 1 after cast(), so tick * num_calls is the time of the next tick: once it would fall
+				// past the duration (the tick that lands exactly on it is kept: 24 s at 4 s gives 6 ticks), the spell
+				// runs on to its end time and expires there, so 4 s at 3 s ticks lasts 4 s, not 3 s
+				else if (tick_ms == 0 || tick_ms * spell->num_calls > duration_ms) {
+					// signed difference: the ms clock is a 32-bit value that wraps
+					sint32 left = (sint32)(spell->end_time - Timer::GetCurrentTime2());
+					if (tick_ms > 0 && spell->end_time > 0 && left > 0)
+						spell->timer.Start((int32)left);
+					else
+						DeleteCasterSpell(spell, "expired");
+				}
 			}
 			else
 				CheckRemoveTargetFromSpell(spell);
@@ -2056,9 +2068,13 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 	}
 	spell->num_calls = 1;
 	if(!deleted_in_cast && !spell->resisted && spell->spell->GetSpellData()->duration1 > 0){
+		spell->end_time = Timer::GetCurrentTime2() + spell->spell->GetSpellData()->duration1 * 100;
 		spell->timer.Start();
-		if(spell->spell->GetSpellData()->call_frequency > 0)
+		// a tick longer than the duration never comes: the timer then fires at the end time only
+		if(spell->spell->GetSpellData()->call_frequency > 0 && spell->spell->GetSpellData()->call_frequency <= spell->spell->GetSpellData()->duration1)
 			spell->timer.SetTimer(spell->spell->GetSpellData()->call_frequency*100);
+		else if(spell->spell->GetSpellData()->call_frequency > 0)
+			spell->timer.SetTimer(spell->spell->GetSpellData()->duration1*100);
 		else
 			spell->timer.SetTimer(spell->spell->GetSpellData()->duration1*100);
 		AddActiveSpell(spell);
