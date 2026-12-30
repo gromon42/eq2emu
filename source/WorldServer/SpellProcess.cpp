@@ -182,9 +182,10 @@ void SpellProcess::Process(){
 				// past the duration (the tick that lands exactly on it is kept: 24 s at 4 s gives 6 ticks), the spell
 				// runs on to its end time and expires there, so 4 s at 3 s ticks lasts 4 s, not 3 s
 				else if (tick_ms == 0 || tick_ms * spell->num_calls > duration_ms) {
-					int32 now = Timer::GetCurrentTime2();
-					if (tick_ms > 0 && spell->end_time > now)
-						spell->timer.Start(spell->end_time - now);
+					// signed difference: the ms clock is a 32-bit value that wraps
+					sint32 left = (sint32)(spell->end_time - Timer::GetCurrentTime2());
+					if (tick_ms > 0 && spell->end_time > 0 && left > 0)
+						spell->timer.Start((int32)left);
 					else
 						DeleteCasterSpell(spell, "expired");
 				}
