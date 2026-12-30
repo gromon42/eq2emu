@@ -2386,9 +2386,14 @@ void Item::serialize(PacketStruct* packet, bool show_name, Player* player, int16
 			}
 			case ITEM_TYPE_RANGED:{
 				if(ranged_info){
+					// "Your Damage" (damage 1) is what Entity::RangeAttack hits for: the base damage (damage 3),
+					// before the arrow's damage modifier; the stored dmg_low/dmg_high is not used in combat
+					int32 your_damage_low = ranged_info->weapon_info.damage_low3;
+					int32 your_damage_high = ranged_info->weapon_info.damage_high3;
+
 					if (client->GetVersion() < 373) {
-						packet->setSubstructDataByName("details", "damage_low1", ranged_info->weapon_info.damage_low1);
-						packet->setSubstructDataByName("details", "damage_high1", ranged_info->weapon_info.damage_high1);
+						packet->setSubstructDataByName("details", "damage_low1", your_damage_low);
+						packet->setSubstructDataByName("details", "damage_high1", your_damage_high);
 						packet->setSubstructDataByName("details", "damage_low2", ranged_info->weapon_info.damage_low2);
 						packet->setSubstructDataByName("details", "damage_high2", ranged_info->weapon_info.damage_high2);
 						packet->setSubstructDataByName("details", "delay", ranged_info->weapon_info.delay);
@@ -2396,8 +2401,8 @@ void Item::serialize(PacketStruct* packet, bool show_name, Player* player, int16
 						packet->setSubstructDataByName("details", "range_high", ranged_info->range_high);
 					}
 					else {
-						packet->setDataByName("damage_low1", ranged_info->weapon_info.damage_low1);
-						packet->setDataByName("damage_high1", ranged_info->weapon_info.damage_high1);
+						packet->setDataByName("damage_low1", your_damage_low);
+						packet->setDataByName("damage_high1", your_damage_high);
 						packet->setDataByName("damage_low2", ranged_info->weapon_info.damage_low2);
 						packet->setDataByName("damage_high2", ranged_info->weapon_info.damage_high2);
 						packet->setDataByName("damage_low3", ranged_info->weapon_info.damage_low3);
