@@ -306,23 +306,30 @@ void NPC::StartFleeing(Spawn* source)
 		from_set = true;
 	}
 
+	// the anchor is set on the spawn thread (SetFleeAnchorIfUnset), which owns the runback location: fears land on
+	// the zone thread, where reading runback could race with its delete in SetRunbackLocation/ClearRunback
+	std::lock_guard<std::mutex> guard(flee_mutex);
+	flee.from_set = from_set;
+	flee.from_x = from_x;
+	flee.from_z = from_z;
+	flee.retry_at = 0;
+}
+
+void NPC::SetFleeAnchorIfUnset()
+{
 	MovementLocation* home = GetRunbackLocation();
 	float anchor_x = home ? home->x : GetX();
 	float anchor_y = home ? home->y : GetY();
 	float anchor_z = home ? home->z : GetZ();
 
 	std::lock_guard<std::mutex> guard(flee_mutex);
-	flee.from_set = from_set;
-	flee.from_x = from_x;
-	flee.from_z = from_z;
 	// a second fear keeps the first one's anchor, so chained fears can't walk the NPC away step by step
-	if (!flee.anchor_set) {
-		flee.anchor_set = true;
-		flee.anchor_x = anchor_x;
-		flee.anchor_y = anchor_y;
-		flee.anchor_z = anchor_z;
-	}
-	flee.retry_at = 0;
+	if (flee.anchor_set)
+		return;
+	flee.anchor_set = true;
+	flee.anchor_x = anchor_x;
+	flee.anchor_y = anchor_y;
+	flee.anchor_z = anchor_z;
 }
 
 void NPC::StopFleeing()

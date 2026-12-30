@@ -4589,6 +4589,7 @@ void Spawn::CalculateFearpointWithoutNavmesh()
 
 	NPC::FleeState flee;
 	if (IsNPC()) {
+		((NPC*)this)->SetFleeAnchorIfUnset();
 		flee = ((NPC*)this)->GetFleeState();
 		if (flee.retry_at > Timer::GetCurrentTime2())
 			return;

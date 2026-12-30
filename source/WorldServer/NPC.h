@@ -166,6 +166,8 @@ public:
 		float	anchor_z = 0.0f;
 		int32	retry_at = 0;		// no valid point found: don't search again before this time (ms)
 	};
+	/// <summary>Spawn thread only: anchors the flee at the runback point (else here) unless a fear already set it</summary>
+	void	SetFleeAnchorIfUnset();
 	FleeState GetFleeState();
 	void	SetFleeRetryAt(int32 time);
 	
