@@ -1335,10 +1335,12 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return;
 		}
 
-		if (caster->IsStifled() && !spell->CastWhileStifled())
+		// a stifle stops spells, a daze stops combat arts; abilities and auto-attack go on under both
+		if (caster->IsSpellBlockedByControl(spell))
 		{
-			LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot cast (stifled).", caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_CANNOT_CAST_STIFFLED);
+			bool stifled = spell->GetSpellData()->spell_book_type == SPELL_BOOK_TYPE_SPELL;
+			LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot cast (%s).", caster->GetName(), stifled ? "stifled" : "dazed");
+			zone->SendSpellFailedPacket(client, stifled ? SPELL_ERROR_CANNOT_CAST_STIFFLED : SPELL_ERROR_CANNOT_CAST_STUNNED);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;

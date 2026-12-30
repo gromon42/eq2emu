@@ -2487,10 +2487,16 @@ void Player::UnlockAllSpells(bool modify_recast, Spell* exception) {
 	int32 exception_spell_id = 0;
 	if (exception)
 		exception_spell_id = exception->GetSpellID();
+	bool stifled = IsStifled();
+	bool dazed = IsDazed();
 	MSpellsBook.writelock(__FUNCTION__, __LINE__);
 	for (itr = spells.begin(); itr != spells.end(); itr++) {
 		MaintainedEffects* effect = 0;
 		if((effect = GetMaintainedSpell((*itr)->spell_id)) && effect->spell->spell->GetSpellData()->duration_until_cancel)
+			continue;
+
+		// spells stay locked while stifled, combat arts while dazed; the unlock that ends the control frees them
+		if (IsSpellEntryBlockedByControl(*itr, stifled, dazed))
 			continue;
 
 		if ((*itr)->in_use == false && 
@@ -2536,6 +2542,8 @@ void Player::UnlockSpell(Spell* spell) {
 		return;
 	vector<SpellBookEntry*>::iterator itr;
 	SpellBookEntry* spell2;	
+	bool stifled = IsStifled();
+	bool dazed = IsDazed();
 	MSpellsBook.writelock(__FUNCTION__, __LINE__);
 	for (itr = spells.begin(); itr != spells.end(); itr++) {
 		spell2 = *itr;
@@ -2543,7 +2551,7 @@ void Player::UnlockSpell(Spell* spell) {
 		{
 			spell2->in_use = false;
 			spell2->recast_available = 0;
-			if(all_spells_locked)
+			if(all_spells_locked || IsSpellEntryBlockedByControl(spell2, stifled, dazed))
 				spell2->in_remiss = true;
 			else
 				AddSpellStatus(spell2, SPELL_STATUS_LOCK, false);
@@ -2556,6 +2564,8 @@ void Player::UnlockSpell(Spell* spell) {
 void Player::UnlockSpell(int32 spell_id, int32 linked_timer_id) {
 	vector<SpellBookEntry*>::iterator itr;
 	SpellBookEntry* spell2;	
+	bool stifled = IsStifled();
+	bool dazed = IsDazed();
 	MSpellsBook.writelock(__FUNCTION__, __LINE__);
 	for (itr = spells.begin(); itr != spells.end(); itr++) {
 		spell2 = *itr;
@@ -2563,13 +2573,39 @@ void Player::UnlockSpell(int32 spell_id, int32 linked_timer_id) {
 		{
 			spell2->in_use = false;
 			spell2->recast_available = 0;
-			if(all_spells_locked)
+			if(all_spells_locked || IsSpellEntryBlockedByControl(spell2, stifled, dazed))
 				spell2->in_remiss = true;
 			else
 				AddSpellStatus(spell2, SPELL_STATUS_LOCK, false);
 		}
 	}
 	MSpellsBook.releasewritelock(__FUNCTION__, __LINE__);
+}
+
+void Player::LockSpellBookForControl(bool stifled, bool dazed) {
+	if (!stifled && !dazed)
+		return;
+
+	MSpellsBook.writelock(__FUNCTION__, __LINE__);
+	for (SpellBookEntry* entry : spells) {
+		if (IsSpellEntryBlockedByControl(entry, stifled, dazed))
+			RemoveSpellStatus(entry, SPELL_STATUS_LOCK, false);
+	}
+	MSpellsBook.releasewritelock(__FUNCTION__, __LINE__);
+}
+
+bool Player::IsSpellEntryBlockedByControl(SpellBookEntry* entry, bool stifled, bool dazed) {
+	if (!entry)
+		return false;
+
+	// the book entry has no casting_flags: no active spell row is flagged "cast while stifled" today, and the
+	// cast check in SpellProcess still honours the flag
+	if (stifled && entry->type == SPELL_BOOK_TYPE_SPELL)
+		return true;
+	if (dazed && entry->type == SPELL_BOOK_TYPE_COMBAT_ART)
+		return true;
+
+	return false;
 }
 
 void Player::LockTSSpells() {
