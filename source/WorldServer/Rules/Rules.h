@@ -266,6 +266,7 @@ enum RuleType {
 	HostileSpellResistRoll,
 	SpellLandChanceByCon,
 	NoInterruptFightersBards,
+	UpkeepInterval,
 
 	/* ZONE TIMERS */
 	RegenTimer,
