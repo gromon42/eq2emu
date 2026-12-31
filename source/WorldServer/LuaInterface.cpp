@@ -23,6 +23,7 @@
 #include <set>
 #include <fstream>
 #include <sstream>
+#include <regex>
 #include "LuaFunctions.h"
 #include "WorldDatabase.h"
 #include "SpellProcess.h"
@@ -2452,6 +2453,7 @@ int32 LuaInterface::ReloadSpellScripts(const char* only_script, int32* failed) {
 	{
 		std::lock_guard<std::mutex> lock(MSpellDamageScripts);
 		spell_scripts_dealing_damage.clear();
+		spell_scripts_applying_control.clear();
 	}
 
 	if(failed)
@@ -3236,6 +3238,28 @@ bool LuaInterface::SpellScriptDealsDamage(const std::string& file_name) {
 	bool deals_damage = contents.str().find("SpellDamage") != std::string::npos;
 	spell_scripts_dealing_damage[file_name] = deals_damage;
 	return deals_damage;
+}
+
+bool LuaInterface::SpellScriptAppliesControl(const std::string& file_name) {
+	std::lock_guard<std::mutex> lock(MSpellDamageScripts);
+	auto itr = spell_scripts_applying_control.find(file_name);
+	if(itr != spell_scripts_applying_control.end())
+		return itr->second;
+
+	std::string path = file_name;
+	if(path.find(".lua") == std::string::npos)
+		path.append(".lua");
+
+	std::ifstream file(path);
+	std::stringstream contents;
+	contents << file.rdbuf();
+	const std::string text = contents.str();
+
+	// AddControlEffect(Target, type): 1 mez, 2 stifle, 3 daze, 4 stun, 5 root, 6 fear, 11 snare
+	static const std::regex control_call("AddControlEffect\\s*\\(\\s*[^,()]+,\\s*(1|2|3|4|5|6|11)\\s*\\)");
+	bool applies_control = text.find("SetSpellSnareValue") != std::string::npos || std::regex_search(text, control_call);
+	spell_scripts_applying_control[file_name] = applies_control;
+	return applies_control;
 }
 
 void LuaInterface::CollectScriptNumbers(const std::string& path, std::set<int32>& numbers, std::set<std::string>& visited, int8 depth) {

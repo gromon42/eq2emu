@@ -153,7 +153,8 @@ struct LuaSpell{
 	bool			resisted;
 	// HostileSpellResistRoll: the spell's effects were rolled per target before cast() ran. Targets that resisted
 	// them are out of the target list but still in effect_resisted_targets, so the damage functions (which roll
-	// on their own) can reach them; damage_rolls keeps each target's damage roll (true = landed)
+	// on their own) can reach them; damage_rolls keeps each target's damage roll (true = landed). A combat art that
+	// was not rolled before cast() keeps its first hit roll per target there too
 	bool			effect_rolled;
 	std::vector<int32> rolled_targets;
 	std::vector<int32> effect_resisted_targets;
@@ -262,13 +263,14 @@ struct LuaSpell{
 	}
 	
 	// targets a damage function hits: the spell's targets, plus (effects rolled before cast()) the targets that only
-	// resisted the effects, minus the targets whose own damage roll missed
+	// resisted the effects, minus the targets whose own damage roll missed (a combat art's first hit roll included)
 	std::vector<int32> GetDamageTargets() {
 		std::vector<int32> ret = GetTargets();
-		if(!effect_rolled)
+		if(effect_rolled)
+			ret.insert(ret.end(), effect_resisted_targets.begin(), effect_resisted_targets.end());
+		if(damage_rolls.empty())
 			return ret;
 
-		ret.insert(ret.end(), effect_resisted_targets.begin(), effect_resisted_targets.end());
 		ret.erase(std::remove_if(ret.begin(), ret.end(), [this](int32 id) {
 			auto itr = damage_rolls.find(id);
 			return itr != damage_rolls.end() && !itr->second;
@@ -284,6 +286,18 @@ struct LuaSpell{
 	bool IsEffectResisted(int32 id) const {
 		std::shared_lock lock(targets_mutex);
 		return effects_resisted_by.count(id) > 0;
+	}
+
+	// true when the spell has targets and every one of them resisted (or avoided) its effects
+	bool AllTargetsResisted() const {
+		std::shared_lock lock(targets_mutex);
+		if(targets.empty())
+			return false;
+		for (int32 id : targets) {
+			if(effects_resisted_by.count(id) == 0)
+				return false;
+		}
+		return true;
 	}
 
 	void SwapTargets(std::vector<int32>& new_targets) {
@@ -611,6 +625,9 @@ public:
 	void			ReleaseUnusedSpell(LuaSpell*& spell);
 	// true when the spell script's text calls SpellDamage or SpellDamageExt; read once per script
 	bool			SpellScriptDealsDamage(const std::string& file_name);
+	// true when the spell script's text applies a mez, stifle, daze, stun, root, fear or snare (AddControlEffect
+	// with one of those types, or SetSpellSnareValue); read once per script
+	bool			SpellScriptAppliesControl(const std::string& file_name);
 	// true when the spawn script, or a file it loads with require or dofile (followed recursively), contains
 	// quest_id as a whole-number token anywhere in its text: in a call, a local constant, a table or a comment.
 	// Digits inside names, hex or decimal numbers don't count. A script file that can't be read mentions nothing.
@@ -726,6 +743,7 @@ private:
 	// states taken out of spell_scripts by ReloadSpellScripts; a cast still running may use one (MSpellScripts)
 	vector<lua_State*> retired_spell_states;
 	std::map<std::string, bool> spell_scripts_dealing_damage;
+	std::map<std::string, bool> spell_scripts_applying_control;
 	std::mutex MSpellDamageScripts;
 	void			CollectScriptNumbers(const std::string& path, std::set<int32>& numbers, std::set<std::string>& visited, int8 depth);
 	std::map<std::string, std::set<int32> > spawn_script_numbers;
