@@ -239,9 +239,12 @@ void World::Web_worldhandle_reloadcommand(const http::request<http::string_body>
 	int32 success = 1;
 
 	// a full spell reload strips the buffs, maintained spells and pets of everyone online: with players online it
-	// needs "force": true (sub_command 1 of reload_command 63 reloads spell scripts only and is always allowed)
+	// needs "force": true (sub_command 1 of reload_command 63 reloads spell scripts only and is always allowed);
+	// so does a full item reload (reload_command 36 without an item id in sub_command), which deletes and reloads
+	// every item template while players examine, loot and buy them
 	bool full_spell_reload = (reload_command == COMMAND_RELOAD_SPELLS || reload_command == COMMAND_RELOADLUASYSTEM) && sub_command != 1;
-	if (full_spell_reload && !json_tree.get<bool>("force", false)) {
+	bool full_item_reload = reload_command == COMMAND_RELOAD_ITEMS && sub_command == 0;
+	if ((full_spell_reload || full_item_reload) && !json_tree.get<bool>("force", false)) {
 		int32 online = zone_list.GetZonesPlayersCount();
 		if (online > 0) {
 			LogWrite(WORLD__WARNING, 0, "World", "Refused web reload_command %u: %u player(s) online (send \"force\": true to reload anyway)", reload_command, online);
@@ -420,6 +423,7 @@ void World::Web_worldhandle_reloadcommand(const http::request<http::string_body>
 			
 		if(!sub_command) {
 			database.LoadMerchantInformation(); // we skip if there is only a reload of single item not all items
+			MasterSpellList::TrimFreedMemory(); // give the old item list back to the system
 		}
 		break;
 	}

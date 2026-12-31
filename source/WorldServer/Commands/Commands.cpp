@@ -1876,6 +1876,21 @@ static bool FullSpellReloadRefused(Client* client, Seperator* sep) {
 	return true;
 }
 
+/// <summary>A full item reload (/reload items without an item id) deletes and reloads every item template while
+/// players examine, loot and buy them. With other players online it needs "force" as its first argument;
+/// "/reload items {item_id}" reloads one item and is always allowed.</summary>
+static bool FullItemReloadRefused(Client* client, Seperator* sep) {
+	if (sep && sep->arg[0] && strcmp(sep->arg[0], "force") == 0)
+		return false;
+
+	int32 online = zone_list.GetZonesPlayersCount();
+	if (online <= 1)
+		return false;
+
+	client->Message(CHANNEL_COLOR_YELLOW, "%u other player(s) online: a full item reload reloads every item while they use them. Use /reload items {item_id} for one item, or add \"force\" to reload them all anyway.", online - 1);
+	return true;
+}
+
 void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* client, Spawn* targetOverride) {
 
 	if (index >= remote_commands->commands.size()) {
@@ -5539,9 +5554,12 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 			break;
 							   }
 		case COMMAND_RELOAD_ITEMS:{
+			int32 item_id = (sep && sep->arg[0]) ? atoul(sep->arg[0]) : 0;
+			if (item_id == 0 && FullItemReloadRefused(client, sep))
+				break;
+
 			LogWrite(COMMAND__INFO, 0, "Command", "Reloading items..");
 			
-			int32 item_id = (sep && sep->arg[0]) ? atoul(sep->arg[0]) : 0;
 			if(item_id > 0) {
 				client->Message(CHANNEL_COLOR_YELLOW, "Reloading item %u based on /reload items [item_id].", item_id);
 			}
@@ -5553,6 +5571,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 			
 			if(!item_id) {
 				database.LoadMerchantInformation(); // we skip if there is only a reload of single item not all items
+				MasterSpellList::TrimFreedMemory(); // give the old item list back to the system
 			}
 			
 			peer_manager.sendPeersMessage("/reloadcommand", command->handler, item_id);
