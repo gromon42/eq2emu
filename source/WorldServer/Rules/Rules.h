@@ -147,6 +147,10 @@ enum RuleType {
 	YellGuardFactions,
 	GuardsIgnoreFactionAggro,
 	LevelDifferenceHitModifier,
+	MeleeHitChanceByCon,
+	NPCAvoidanceSplit,
+	NPCRiposteShareOfParry,
+	NPCArmorPerLevel,
 
 	/* SPAWN */
 	SpeedMultiplier,
