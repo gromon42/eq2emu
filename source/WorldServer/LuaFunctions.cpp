@@ -5348,6 +5348,7 @@ int EQ2Emu_lua_Charm(lua_State* state) {
 		return 0;
 	}
 	if (owner && pet && owner->IsEntity() && pet->IsNPC()) {
+		((NPC*)pet)->SavePreCharmState();
 		((Entity*)owner)->SetCharmedPet((Entity*)pet);
 		pet->SetPet(true);
 		((NPC*)pet)->SetPetType(PET_TYPE_CHARMED);

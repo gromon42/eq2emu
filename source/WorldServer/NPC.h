@@ -183,6 +183,24 @@ public:
 	void	SetMaxPetLevel(int8 val) { m_petMaxLevel = val; }
 	int8	GetMaxPetLevel() { return m_petMaxLevel; }
 
+	// Faction and spawn script the NPC had before a charm took it over; restored when the charm ends.
+	void	SavePreCharmState() {
+		if (m_hasPreCharmState)
+			return;
+		m_preCharmFactionID = GetFactionID();
+		const char* script = GetSpawnScript();
+		m_preCharmSpawnScript = script ? std::string(script) : std::string("");
+		m_preCharmSpawnScriptDB = GetSpawnScriptSetDB();
+		m_hasPreCharmState = true;
+	}
+	void	RestorePreCharmState() {
+		if (!m_hasPreCharmState)
+			return;
+		SetFactionID(m_preCharmFactionID);
+		SetSpawnScript(m_preCharmSpawnScript, m_preCharmSpawnScriptDB);
+		m_hasPreCharmState = false;
+	}
+
 	void ProcessCombat();
 
 	/// <summary>Sets the brain this NPC should use</summary>
@@ -231,6 +249,11 @@ private:
 	MutexMap<int32, SkillBonus*> skill_bonus_list;
 	bool	EraseSkillBonus(int32 spell_id);
 	int8	m_petMaxLevel;
+
+	bool		m_hasPreCharmState;
+	int32		m_preCharmFactionID;
+	std::string	m_preCharmSpawnScript;
+	bool		m_preCharmSpawnScriptDB;
 
 	// Because I named the get function Brain() as well we need to use '::' to specify we are refering to
 	// the brain class and not the function defined above
