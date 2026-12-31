@@ -862,6 +862,23 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 	
 	if (skill)
 		bonus += (skill->current_val+skillAddedByWeapon) / 25;
+	else if (!is_caster_spell && IsNPC()) {
+		// NPCs have no weapon skills: their weapon skill buffs and debuffs still move the hit chance
+		int32 npc_skill_stat = 0xFFFFFFFF;
+		if (type == DAMAGE_PACKET_TYPE_RANGE_DAMAGE)
+			npc_skill_stat = ITEM_STAT_RANGED;
+		else if (damage_type == DAMAGE_PACKET_DAMAGE_TYPE_SLASH)
+			npc_skill_stat = ITEM_STAT_SLASHING;
+		else if (damage_type == DAMAGE_PACKET_DAMAGE_TYPE_CRUSH)
+			npc_skill_stat = ITEM_STAT_CRUSHING;
+		else if (damage_type == DAMAGE_PACKET_DAMAGE_TYPE_PIERCE)
+			npc_skill_stat = ITEM_STAT_PIERCING;
+
+		if (npc_skill_stat != 0xFFFFFFFF) {
+			float npc_skill_bonus = std::min(GetStat(npc_skill_stat) + GetStat(ITEM_STAT_WEAPON_SKILLS), GetRuleSkillMaxBonus());
+			bonus += npc_skill_bonus / 25;
+		}
+	}
 		
 	if(is_caster_spell && lua_spell) {
 		if(lua_spell->spell->GetSpellData()->resistibility > 0) {
@@ -1083,13 +1100,15 @@ float Entity::GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua
 	float mastery = 5.0f * caster_level;
 	if(lua_spell && lua_spell->spell && lua_spell->spell->GetSpellData()->mastery_skill) {
 		Skill* master_skill = GetSkillByID(lua_spell->spell->GetSpellData()->mastery_skill, true);
-		if(master_skill && (master_skill->name.data == "Subjugation" || master_skill->name.data == "Disruption" ||
-		   master_skill->name.data == "Ordination" || master_skill->name.data == "Aggression")) {
+		// a caster without the skill (NPCs) is counted at the cap, plus its skill buffs and debuffs
+		Skill* mastery_def = master_skill ? master_skill : master_skill_list.GetSkill(lua_spell->spell->GetSpellData()->mastery_skill);
+		if(mastery_def && (mastery_def->name.data == "Subjugation" || mastery_def->name.data == "Disruption" ||
+		   mastery_def->name.data == "Ordination" || mastery_def->name.data == "Aggression")) {
 			float item_bonus = 0.0f;
-			int32 item_stat = master_item_list.GetItemStatIDByName(::ToLower(master_skill->name.data));
+			int32 item_stat = master_item_list.GetItemStatIDByName(::ToLower(mastery_def->name.data));
 			if(item_stat != 0xFFFFFFFF)
 				item_bonus = std::min(GetStat(item_stat), GetRuleSkillMaxBonus());
-			mastery = master_skill->current_val + item_bonus;
+			mastery = (master_skill ? (float)master_skill->current_val : mastery) + item_bonus;
 		}
 	}
 	// Spell Avoidance never trains (players sit at 1/1, NPCs have none): count it at the cap, plus gear

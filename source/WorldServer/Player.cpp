@@ -6469,6 +6469,8 @@ void Player::AddClassChangeSkills() {
 
 void Player::AddSkillBonus(int32 spell_id, int32 skill_id, float value) {
 	GetSkills()->AddSkillBonus(spell_id, skill_id, value);
+	// skill bonuses reach combat through the stats CalculateBonuses builds
+	CalculateBonuses();
 }
 
 SkillBonus* Player::GetSkillBonus(int32 spell_id) {
@@ -6477,6 +6479,7 @@ SkillBonus* Player::GetSkillBonus(int32 spell_id) {
 
 void Player::RemoveSkillBonus(int32 spell_id) {
 	GetSkills()->RemoveSkillBonus(spell_id);
+	CalculateBonuses();
 }
 
 bool Player::HasFreeBankSlot() {

@@ -133,7 +133,7 @@ NPC::~NPC(){
 	safe_delete(spells);
 	MutexMap<int32, SkillBonus*>::iterator sb_itr = skill_bonus_list.begin();
 	while (sb_itr.Next())
-		RemoveSkillBonus(sb_itr.first);
+		EraseSkillBonus(sb_itr.first);
 	safe_delete(runback);
 	safe_delete(m_brain);
 }
@@ -1095,40 +1095,44 @@ void NPC::AddSkillBonus(int32 spell_id, int32 skill_id, float value) {
 			sbv->skill_id = skill_id;
 			sbv->value = value;
 			sb->skills[skill_id] = sbv;
-			if (skills) {
-				map<string, Skill*>::iterator itr;
-				for (itr = skills->begin(); itr != skills->end(); itr++) {
-					Skill* skill = itr->second;
-					if (skill->skill_id == sbv->skill_id) {
-						skill->current_val += (int16)sbv->value;
-						skill->max_val += (int16)sbv->value;
-					}
-				}
-			}
+			// the skill values stay as they are: the bonus reaches combat through the stats CalculateBonuses builds
+			CalculateBonuses();
 		}
 	}
 }
 	
 void NPC::RemoveSkillBonus(int32 spell_id) {
-	if (skill_bonus_list.count(spell_id) > 0) {
-		SkillBonus* sb = skill_bonus_list.Get(spell_id);
-		skill_bonus_list.erase(spell_id);
+	if (EraseSkillBonus(spell_id))
+		CalculateBonuses();
+}
+
+bool NPC::EraseSkillBonus(int32 spell_id) {
+	if (skill_bonus_list.count(spell_id) == 0)
+		return false;
+
+	SkillBonus* sb = skill_bonus_list.Get(spell_id);
+	skill_bonus_list.erase(spell_id);
+	if (sb) {
 		map<int32, SkillBonusValue*>::iterator itr;
-		for (itr = sb->skills.begin(); itr != sb->skills.end(); itr++) {
-			SkillBonusValue* sbv = itr->second;
-			if (skills) {
-				map<string, Skill*>::iterator skill_itr;
-				for (skill_itr = skills->begin(); skill_itr != skills->end(); skill_itr++) {
-					Skill* skill = skill_itr->second;
-					if (sbv->skill_id == skill->skill_id) {
-						skill->current_val -= (int16)sbv->value;
-						skill->max_val -= (int16)sbv->value;
-					}
-				}
-			}
-			safe_delete(sbv);
-		}
+		for (itr = sb->skills.begin(); itr != sb->skills.end(); itr++)
+			safe_delete(itr->second);
 		safe_delete(sb);
+	}
+	return true;
+}
+
+void NPC::GetSkillBonusTotals(map<int32, float>& totals) {
+	MutexMap<int32, SkillBonus*>::iterator itr = skill_bonus_list.begin();
+	while (itr.Next()) {
+		SkillBonus* sb = itr.second;
+		if (!sb)
+			continue;
+		map<int32, SkillBonusValue*>::iterator sbv_itr;
+		for (sbv_itr = sb->skills.begin(); sbv_itr != sb->skills.end(); sbv_itr++) {
+			SkillBonusValue* sbv = sbv_itr->second;
+			if (sbv)
+				totals[sbv->skill_id] += sbv->value;
+		}
 	}
 }
 

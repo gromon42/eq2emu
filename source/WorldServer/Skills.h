@@ -161,6 +161,8 @@ public:
 	void RemoveSkillBonus(int32 spell_id);
 
 	int16 CalculateSkillValue(int32 skill_id, int16 current_val);
+	/// Adds the total of every active skill bonus (AddSkillBonus) to totals, keyed by skill id.
+	void GetSkillBonusTotals(map<int32, float>& totals);
 	int16 CalculateSkillMaxValue(int32 skill_id, int16 max_val);
 	EQ2Packet* GetSkillPacket(int16 version);
 	vector<Skill*>* GetSaveNeededSkills();
