@@ -237,6 +237,26 @@ void World::Web_worldhandle_reloadcommand(const http::request<http::string_body>
 		sub_command = subcommand.get();
 	}
 	int32 success = 1;
+
+	// a full spell reload strips the buffs, maintained spells and pets of everyone online: with players online it
+	// needs "force": true (sub_command 1 of reload_command 63 reloads spell scripts only and is always allowed)
+	bool full_spell_reload = (reload_command == COMMAND_RELOAD_SPELLS || reload_command == COMMAND_RELOADLUASYSTEM) && sub_command != 1;
+	if (full_spell_reload && !json_tree.get<bool>("force", false)) {
+		int32 online = zone_list.GetZonesPlayersCount();
+		if (online > 0) {
+			LogWrite(WORLD__WARNING, 0, "World", "Refused web reload_command %u: %u player(s) online (send \"force\": true to reload anyway)", reload_command, online);
+			pt.put("success", 0);
+			pt.put("refused", "players online");
+			pt.put("players_online", online);
+
+			std::ostringstream oss;
+			boost::property_tree::write_json(oss, pt);
+			res.body() = oss.str();
+			res.prepare_payload();
+			return;
+		}
+	}
+
 	switch (reload_command) {
 	case COMMAND_RELOADSTRUCTS: {
 		world.SetReloadingSubsystem("Structs");

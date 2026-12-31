@@ -1861,6 +1861,21 @@ bool Commands::SetZoneCommand(Client* client, int32 zone_id, ZoneServer* zone, i
 	return true;
 }
 
+/// <summary>A full spell reload (/reload spells, /reloadluasystem) deletes every Spell and LuaSpell and strips the
+/// buffs, maintained spells and pets of everyone online. With other players online it needs "force" as its
+/// first argument; "/reloadluasystem spells" reloads spell scripts only and keeps everyone's effects.</summary>
+static bool FullSpellReloadRefused(Client* client, Seperator* sep) {
+	if (sep && sep->arg[0] && strcmp(sep->arg[0], "force") == 0)
+		return false;
+
+	int32 online = zone_list.GetZonesPlayersCount();
+	if (online <= 1)
+		return false;
+
+	client->Message(CHANNEL_COLOR_YELLOW, "%u other player(s) online: a full spell reload removes their buffs, maintained spells and pets. Use /reloadluasystem spells for spell scripts only, or add \"force\" to reload everything anyway.", online - 1);
+	return true;
+}
+
 void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* client, Spawn* targetOverride) {
 
 	if (index >= remote_commands->commands.size()) {
@@ -1957,6 +1972,9 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 			client->SimpleMessage(CHANNEL_COLOR_YELLOW, "Done!");
 		}
 		else {
+			if (FullSpellReloadRefused(client, sep))
+				break;
+
 			client->SimpleMessage(CHANNEL_COLOR_YELLOW, "Reloading Spells & NPC Spell Lists (Note: Must Reload Spawns/Repop to reset npc spells)...");
 			world.SetReloadingSubsystem("Spells");
 			zone_list.DeleteSpellProcess();
@@ -3186,6 +3204,9 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 				client->Message(CHANNEL_COLOR_YELLOW, "Reloaded %u spell script(s); %u did not load and keep their old version.", reloaded, failed);
 				break;
 			}
+
+			if (FullSpellReloadRefused(client, sep))
+				break;
 
 			client->SimpleMessage(CHANNEL_COLOR_YELLOW, "Attempting to reload entire LUA system....");
 
