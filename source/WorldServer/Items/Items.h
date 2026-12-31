@@ -608,6 +608,7 @@ extern MasterItemList master_item_list;
 #define ITEM_STAT_TAUNT_AMOUNT			705
 #define ITEM_STAT_TAUNT_AND_COMBAT_ART_DAMAGE			706
 #define ITEM_STAT_ABILITY_MODIFIER			707
+#define ITEM_STAT_UNDEAD_DAMAGE_TAKEN		750 // server-only: percent more damage the wearer takes from undead attackers
 
 // Other stats not listed above (not sent from the server), never send these to the client
 // using type 8 as it is not used by the client as far as we know

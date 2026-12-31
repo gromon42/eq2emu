@@ -3021,6 +3021,9 @@ int8 World::TranslateSlotSubTypeToClient(Client* client, int8 stat_type, sint16 
 		case 7: {
 			if(stat_type == 7){
 				new_subtype = sub_type;
+				// server-only stat, no client has a line for it: the item's description tells the player
+				if(sub_type == ITEM_STAT_UNDEAD_DAMAGE_TAKEN - 700)
+					new_subtype = 255;
 			}
 			else if ((client->GetVersion() >= 63119) || client->GetVersion() == 61331){  //KA
 				new_subtype = world.GetItemStatKAValue(sub_type);
