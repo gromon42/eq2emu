@@ -3939,7 +3939,7 @@ void ZoneServer::RemoveClient(Client* client)
 			world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
 			if (group_id) {
 				int32 size = world.GetGroupManager()->GetGroupSize(group_id);
-				if (size > 1) {
+				if (size > 0) {
 					bool send_left_message = size > 2;
 					// removegroupmember can delete the gmi, so make sure we still have a group_id after
 					world.GetGroupManager()->RemoveGroupMember(group_id, client->GetPlayer());

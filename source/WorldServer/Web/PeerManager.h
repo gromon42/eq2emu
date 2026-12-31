@@ -200,6 +200,8 @@ public:
 	std::shared_ptr<Peer> getHealthyPeerWithLeastClients() const;
 	std::shared_ptr<Peer> getPeerById(const std::string& id) const;
 	int32 getUniqueGroupId();
+	/// <summary>Raises the group id counter to at least the given id, so the next new group gets a higher one.</summary>
+	void raiseUniqueGroupId(int32 at_least);
 	bool sendPrimaryNewGroupRequest(std::string leader, std::string member, int32 entity_id, GroupOptions* options);
 	void sendPeersGroupMember(int32 group_id, GroupMemberInfo* info, bool is_update = false, std::string peerId = "");
 	void sendPeersRemoveGroupMember(int32 group_id, std::string name, int32 char_id, bool is_client);

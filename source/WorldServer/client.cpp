@@ -920,7 +920,7 @@ void Client::SendCharInfo() {
 	bool groupMentor = false;
 	GetPlayer()->group_id = rejoin_group_id;
 	if (!world.RejoinGroup(this, rejoin_group_id))
-		GetPlayer()->group_id = 0;
+		GetPlayer()->group_id = world.GetGroupManager()->RestoreSavedGroup(this);
 	else
 	{
 		Entity* ent = world.GetGroupManager()->IsPlayerInGroup(rejoin_group_id, GetPlayer()->GetGroupMemberInfo()->mentor_target_char_id);

@@ -520,6 +520,12 @@ std::shared_ptr<Peer> PeerManager::getPeerById(const std::string& id) const {
 	}
 	return nullptr;  // Return nullptr if the peerId doesn't exist
 }
+void PeerManager::raiseUniqueGroupId(int32 at_least) {
+	std::lock_guard<std::mutex> lock(idMutex);
+	if (uniqueGroupID < at_least)
+		uniqueGroupID = at_least;
+}
+
 // Function to get a unique integer for a peer
 int32 PeerManager::getUniqueGroupId() {
 	std::lock_guard<std::mutex> lock(idMutex);

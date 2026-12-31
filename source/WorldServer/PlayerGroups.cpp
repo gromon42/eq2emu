@@ -435,6 +435,9 @@ bool PlayerGroupManager::AddGroupMember(int32 group_id, Entity* member, bool is_
 		peer_manager.sendPeersGroupMember(group_id, member->GetGroupMemberInfo());
 	}
 
+	if (ret)
+		SaveGroupMemberRow(group_id, member, is_leader);
+
 	return ret;
 }
 
@@ -482,12 +485,15 @@ bool PlayerGroupManager::RemoveGroupMember(int32 group_id, Entity* member) {
 
 		ret = group->RemoveMember(member);
 
-		// If only 1 person left in the group set a flag to remove the group
-		if (group->Size() == 1)
+		// If at most 1 person is left in the group set a flag to remove the group
+		if (group->Size() <= 1)
 			remove = true;
 	}
 
 	ReleaseGroupLock(__FUNCTION__, __LINE__);
+
+	if (ret && member->IsPlayer())
+		DeleteGroupMemberRow(((Player*)member)->GetCharacterID());
 
 	if (client)
 		RemoveGroupBuffs(group_id, client);
@@ -514,12 +520,15 @@ bool PlayerGroupManager::RemoveGroupMember(int32 group_id, std::string name, boo
 
 		ret = group->RemoveMember(name, is_client, charID);
 
-		// If only 1 person left in the group set a flag to remove the group
-		if (group->Size() == 1)
+		// If at most 1 person is left in the group set a flag to remove the group
+		if (group->Size() <= 1)
 			remove = true;
 	}
 
 	ReleaseGroupLock(__FUNCTION__, __LINE__);
+
+	if (ret && is_client && charID)
+		DeleteGroupMemberRow(charID);
 
 	//if (client)
 	//	RemoveGroupBuffs(group_id, client);
@@ -570,6 +579,8 @@ int32 PlayerGroupManager::NewGroup(Entity* leader, GroupOptions* goptions, int32
 }
 
 void PlayerGroupManager::RemoveGroup(int32 group_id) {
+	DeleteGroupRows(group_id);
+
 	std::unique_lock lock(MGroups);
 
 	// Check to see if the id is in the list
@@ -1050,12 +1061,17 @@ void PlayerGroupManager::SendGroupChatMessage(int32 group_id, int16 channel, con
 }
 
 bool PlayerGroupManager::MakeLeader(int32 group_id, Entity* new_leader) {
-	std::shared_lock lock(MGroups);
+	bool ret = false;
+	{
+		std::shared_lock lock(MGroups);
+		if (m_groups.count(group_id) > 0)
+			ret = m_groups[group_id]->MakeLeader(new_leader);
+	}
 
-	if (m_groups.count(group_id) > 0)
-		return m_groups[group_id]->MakeLeader(new_leader);
+	if (ret)
+		SaveGroupLeaderRow(group_id, new_leader);
 
-	return false;
+	return ret;
 }
 
 void PlayerGroupManager::UpdateGroupBuffs() {
@@ -2167,4 +2183,247 @@ bool PlayerGroup::GetDefaultGroupOptions(GroupOptions* options) {
 	}
 	MGroupMembers.releasereadlock();
 	return setOptions;
+}
+
+/******************************************************** Saved groups ********************************************************/
+
+// One async queue for every write below, so they reach the database in the order they were made
+static const int32 GROUP_SAVE_QUERY_QUEUE = 0;
+
+void PlayerGroupManager::SaveGroupMemberRow(int32 group_id, Entity* member, bool is_leader) {
+	if (!member || !member->IsPlayer() || !m_savedGroupsReady)
+		return;
+
+	Query query;
+	query.AddQueryAsync(GROUP_SAVE_QUERY_QUEUE, &database, Q_REPLACE,
+		"REPLACE INTO character_group_saved (char_id, group_id, is_leader, saved_at) VALUES (%u, %u, %u, %u)",
+		((Player*)member)->GetCharacterID(), group_id, is_leader ? 1 : 0, Timer::GetUnixTimeStamp());
+}
+
+void PlayerGroupManager::SaveGroupLeaderRow(int32 group_id, Entity* leader) {
+	if (!leader || !leader->IsPlayer() || !m_savedGroupsReady)
+		return;
+
+	Query query;
+	query.AddQueryAsync(GROUP_SAVE_QUERY_QUEUE, &database, Q_UPDATE,
+		"UPDATE character_group_saved SET is_leader = IF(char_id = %u, 1, 0) WHERE group_id = %u",
+		((Player*)leader)->GetCharacterID(), group_id);
+}
+
+void PlayerGroupManager::DeleteGroupMemberRow(int32 char_id) {
+	{
+		std::lock_guard<std::mutex> lock(MSavedGroups);
+		m_savedGroups.erase(char_id);
+	}
+
+	if (!m_savedGroupsReady)
+		return;
+
+	Query query;
+	query.AddQueryAsync(GROUP_SAVE_QUERY_QUEUE, &database, Q_DELETE,
+		"DELETE FROM character_group_saved WHERE char_id = %u", char_id);
+}
+
+void PlayerGroupManager::DeleteGroupRows(int32 group_id) {
+	{
+		std::lock_guard<std::mutex> lock(MSavedGroups);
+		for (auto itr = m_savedGroups.begin(); itr != m_savedGroups.end();) {
+			if (itr->second.group_id == group_id)
+				itr = m_savedGroups.erase(itr);
+			else
+				itr++;
+		}
+	}
+
+	if (!m_savedGroupsReady)
+		return;
+
+	Query query;
+	query.AddQueryAsync(GROUP_SAVE_QUERY_QUEUE, &database, Q_DELETE,
+		"DELETE FROM character_group_saved WHERE group_id = %u", group_id);
+}
+
+void PlayerGroupManager::LoadSavedGroups() {
+	int32 hours = rule_manager.GetGlobalRule(R_World, GroupRestoreHours)->GetInt32();
+	int32 now = Timer::GetUnixTimeStamp();
+
+	Query query;
+	if (hours == 0) {
+		query.RunQuery2(Q_DELETE, "DELETE FROM character_group_saved");
+		LogWrite(GROUP__INFO, 0, "Group", "Saved groups are off (R_World GroupRestoreHours 0)");
+		return;
+	}
+
+	// rows not seen online within the window belong to players who were not in the world when it stopped
+	MYSQL_RES* result = query.RunQuery2(Q_SELECT,
+		"SELECT g.char_id, g.group_id, g.is_leader FROM character_group_saved g "
+		"JOIN characters c ON c.id = g.char_id "
+		"WHERE c.deleted = 0 AND g.saved_at >= %u", now - hours * 3600);
+	if (!result) {
+		LogWrite(GROUP__ERROR, 0, "Group", "Cannot load saved groups (MySQL error %u: %s), groups are not saved this run", query.GetErrorNumber(), query.GetError());
+		return;
+	}
+
+	std::map<int32, SavedGroupMember> rows;
+	std::map<int32, int32> group_sizes;
+	int32 max_group_id = 0;
+	MYSQL_ROW row;
+	while ((row = mysql_fetch_row(result))) {
+		SavedGroupMember saved;
+		int32 char_id = strtoul(row[0], nullptr, 0);
+		saved.group_id = strtoul(row[1], nullptr, 0);
+		saved.is_leader = atoi(row[2]) != 0;
+		if (!char_id || !saved.group_id)
+			continue;
+
+		rows[char_id] = saved;
+		group_sizes[saved.group_id]++;
+		if (saved.group_id > max_group_id)
+			max_group_id = saved.group_id;
+	}
+
+	std::string kept_ids;
+	{
+		std::lock_guard<std::mutex> lock(MSavedGroups);
+		m_savedGroups.clear();
+		for (auto& itr : rows) {
+			if (group_sizes[itr.second.group_id] < 2)
+				continue;
+
+			m_savedGroups[itr.first] = itr.second;
+			if (!kept_ids.empty())
+				kept_ids += ",";
+			kept_ids += std::to_string(itr.first);
+		}
+		m_savedGroupsLoadedAt = now;
+		m_savedGroupsReady = true;
+		LogWrite(GROUP__INFO, 0, "Group", "Loaded %u saved group members, waiting for their login", (int32)m_savedGroups.size());
+	}
+
+	Query cleanup;
+	if (kept_ids.empty())
+		cleanup.RunQuery2(Q_DELETE, "DELETE FROM character_group_saved");
+	else
+		cleanup.RunQuery2(Q_DELETE, "DELETE FROM character_group_saved WHERE char_id NOT IN (%s)", kept_ids.c_str());
+
+	// group ids restart from 1 at every boot: new groups must not take an id a saved group comes back under
+	if (max_group_id)
+		peer_manager.raiseUniqueGroupId(max_group_id);
+}
+
+int32 PlayerGroupManager::RestoreSavedGroup(Client* client) {
+	if (!client || !client->GetPlayer() || client->GetPlayer()->GetGroupMemberInfo())
+		return 0;
+
+	int32 hours = rule_manager.GetGlobalRule(R_World, GroupRestoreHours)->GetInt32();
+	int32 char_id = client->GetCharacterID();
+	SavedGroupMember saved;
+	std::string expired_ids;
+	{
+		std::lock_guard<std::mutex> lock(MSavedGroups);
+		if (m_savedGroups.empty())
+			return 0;
+
+		if (hours == 0 || Timer::GetUnixTimeStamp() >= m_savedGroupsLoadedAt + hours * 3600) {
+			for (auto& itr : m_savedGroups) {
+				if (!expired_ids.empty())
+					expired_ids += ",";
+				expired_ids += std::to_string(itr.first);
+			}
+			m_savedGroups.clear();
+		}
+		else {
+			auto itr = m_savedGroups.find(char_id);
+			if (itr == m_savedGroups.end())
+				return 0;
+
+			saved = itr->second;
+			m_savedGroups.erase(itr);
+		}
+	}
+
+	if (!expired_ids.empty()) {
+		Query query;
+		query.AddQueryAsync(GROUP_SAVE_QUERY_QUEUE, &database, Q_DELETE,
+			"DELETE FROM character_group_saved WHERE char_id IN (%s)", expired_ids.c_str());
+		return 0;
+	}
+
+	Player* player = client->GetPlayer();
+	if (GetGroupSize(saved.group_id) >= 6) {
+		DeleteGroupMemberRow(char_id);
+		return 0;
+	}
+
+	// the first member back creates the group again under its saved id; NewGroup returns 0 when it already exists
+	GroupOptions goptions;
+	goptions.loot_method = player->GetInfoStruct()->get_group_loot_method();
+	goptions.loot_items_rarity = player->GetInfoStruct()->get_group_loot_items_rarity();
+	goptions.auto_split = player->GetInfoStruct()->get_group_auto_split();
+	goptions.default_yell = player->GetInfoStruct()->get_group_default_yell();
+	goptions.group_autolock = player->GetInfoStruct()->get_group_autolock();
+	goptions.group_lock_method = player->GetInfoStruct()->get_group_lock_method();
+	goptions.solo_autolock = player->GetInfoStruct()->get_group_solo_autolock();
+	goptions.auto_loot_method = player->GetInfoStruct()->get_group_auto_loot_method();
+	NewGroup(nullptr, &goptions, saved.group_id);
+
+	// whoever is back first leads until the saved leader logs in
+	bool has_leader = false;
+	{
+		std::shared_lock lock(MGroups);
+		if (m_groups.count(saved.group_id) > 0)
+			has_leader = !m_groups[saved.group_id]->GetLeaderName().empty();
+	}
+
+	if (!AddGroupMember(saved.group_id, player, !has_leader)) {
+		DeleteGroupMemberRow(char_id);
+
+		// drop the group again if this player was to be its first member; the other saved members keep their rows
+		std::unique_lock lock(MGroups);
+		auto itr = m_groups.find(saved.group_id);
+		if (itr != m_groups.end() && itr->second->Size() == 0) {
+			PlayerGroup* group = itr->second;
+			m_groups.erase(itr);
+			safe_delete(group);
+		}
+		return 0;
+	}
+
+	if (saved.is_leader && has_leader)
+		MakeLeader(saved.group_id, player);
+
+	if (GetGroupSize(saved.group_id) > 1)
+		GroupMessage(saved.group_id, "%s has joined the group.", player->GetName());
+	LogWrite(GROUP__INFO, 0, "Group", "%s is back in saved group %u", player->GetName(), saved.group_id);
+	return saved.group_id;
+}
+
+void PlayerGroupManager::RefreshSavedGroups() {
+	if (!m_savedGroupsReady)
+		return;
+
+	std::string online_ids;
+	{
+		std::shared_lock lock(MGroups);
+		for (auto& itr : m_groups) {
+			PlayerGroup* group = itr.second;
+			group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+			for (GroupMemberInfo* gmi : *group->GetMembers()) {
+				if (!gmi->is_client || !gmi->client || !gmi->client->GetCharacterID())
+					continue;
+
+				if (!online_ids.empty())
+					online_ids += ",";
+				online_ids += std::to_string(gmi->client->GetCharacterID());
+			}
+			group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+		}
+	}
+
+	if (online_ids.empty())
+		return;
+
+	Query query;
+	query.AddQueryAsync(GROUP_SAVE_QUERY_QUEUE, &database, Q_UPDATE,
+		"UPDATE character_group_saved SET saved_at = %u WHERE char_id IN (%s)", Timer::GetUnixTimeStamp(), online_ids.c_str());
 }
