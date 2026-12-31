@@ -1239,6 +1239,17 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 		//damage = (rand()%((int)(high_damage/2-low_damage/2) + low_damage/2)) + (rand()%((int)(high_damage/2-low_damage/2) + low_damage/2)); 
 		//damage = (rand()%((int)(high_damage-low_damage) + low_damage)) + (rand()%((int)(high_damage-low_damage) + low_damage)); 
 
+		// Weapon Damage Bonus (685): flat amount added to each weapon swing (melee and ranged auto-attack),
+		// before the DPS and stat multipliers. Negative values (Rock Skin) can bring a swing down to 0.
+		if (type == DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE || type == DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG || type == DAMAGE_PACKET_TYPE_RANGE_DAMAGE) {
+			float weapon_damage_bonus = GetStat(ITEM_STAT_WEAPONDAMAGEBONUS);
+			if (weapon_damage_bonus != 0.0f) {
+				damage = (sint32)((float)damage + weapon_damage_bonus);
+				if (damage < 0)
+					damage = 0;
+			}
+		}
+
 		//DPS mod is only applied to auto attacks
 		if (type == DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE || type == DAMAGE_PACKET_TYPE_RANGE_DAMAGE) {
 			if(info_struct.get_dps_multiplier() != 0.0f) {
@@ -1298,6 +1309,22 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 			else
 				damage -= damage_to_reduce;
 
+		}
+
+		// DMG_MELEE (313) on the victim: percent of physical damage (slash, crush, pierce) taken off, after
+		// mitigation, for auto-attacks and combat arts alike (defensive stances: "Reduces physical damage
+		// done to caster by 5%"). Capped at 75%; a negative value raises the damage taken.
+		if (damage > 0 && damage_type <= DAMAGE_PACKET_DAMAGE_TYPE_PIERCE) {
+			float physical_reduction = victim->GetStat(ITEM_STAT_DMG_MELEE);
+			if (physical_reduction != 0.0f) {
+				if (physical_reduction > 75.0f)
+					physical_reduction = 75.0f;
+				if (physical_reduction < -100.0f)
+					physical_reduction = -100.0f;
+				damage = (sint32)((float)damage * (1.0f - physical_reduction / 100.0f));
+				if (damage < 0)
+					damage = 0;
+			}
 		}
 	}
 
@@ -2275,6 +2302,11 @@ sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_typ
 	// combat abilities only bonus
 	if(damage_type <= DAMAGE_PACKET_DAMAGE_TYPE_PIERCE) {
 		damage = CalculateFormulaByStat(damage, ITEM_STAT_TAUNT_AND_COMBAT_ART_DAMAGE);
+	}
+
+	// Combat Art Damage (703): percent bonus on combat arts only (Brutality, Rousing Cry, Juggernaut)
+	if(spell_book_type == SPELL_BOOK_TYPE_COMBAT_ART) {
+		damage = CalculateFormulaByStat(damage, ITEM_STAT_COMBAT_ART_DAMAGE);
 	}
 			
 	// Potency mod
