@@ -1757,6 +1757,16 @@ static bool EffectResistedBy(LuaSpell* luaspell, Spawn* target) {
 	return luaspell && target && luaspell->IsEffectResisted(target->GetID());
 }
 
+// a combat art (not rolled before cast()) whose first hit on the target missed, or that missed every target, gives
+// nothing else there: no sub-cast, interrupt or knockback
+static bool ArtMissed(lua_State* state, Spawn* target) {
+	LuaSpell* current = lua_interface->GetCurrentSpell(state);
+	if(!current || !current->spell || current->effect_rolled || current->spell->GetSpellData()->type != SPELL_BOOK_TYPE_COMBAT_ART)
+		return false;
+
+	return current->resisted || EffectResistedBy(current, target);
+}
+
 int EQ2Emu_lua_AddHate(lua_State* state) {
 	Spawn* entity = lua_interface->GetSpawn(state);
 	Spawn* npc = lua_interface->GetSpawn(state, 2);
@@ -1930,7 +1940,7 @@ int EQ2Emu_lua_CastSpell(lua_State* state) {
 	if (!caster)
 		caster = target;
 
-	if (CasterIsLeaving(caster))
+	if (CasterIsLeaving(caster) || ArtMissed(state, target))
 		return 0;
 
 	// a spell script's side cast or a proc's cast: free, and off the caster's own cast bar; an item script's cast
@@ -6871,6 +6881,9 @@ int EQ2Emu_lua_Interrupt(lua_State* state)
 		return 0;
 	}
 
+	if (ArtMissed(state, target))
+		return 0;
+
 	if (!target->IsEntity() && !spell)
 	{
 		lua_interface->LogError("%s: LUA Interrupt command error: Target is not an entity", lua_interface->GetScriptName(state));
@@ -8951,6 +8964,9 @@ int EQ2Emu_lua_Knockback(lua_State* state) {
 		lua_interface->LogError("%s: LUA Knockback command error: spawn is not valid", lua_interface->GetScriptName(state));
 		return 0;
 	}
+
+	if (ArtMissed(state, spawn))
+		return 0;
 
 	if ((vertical != 0 || horizontal != 0)) {
 		if(spawn->IsPlayer()) {
@@ -12949,7 +12965,7 @@ int EQ2Emu_lua_CastCustomSpell(lua_State* state) {
 		return 0;
 	}
 
-	if (CasterIsLeaving(caster)) {
+	if (CasterIsLeaving(caster) || ArtMissed(state, target)) {
 		// a spell from GetSpell() that was never cast: nothing else will free it
 		if (!spell->caster)
 			lua_interface->ReleaseUnusedSpell(spell);

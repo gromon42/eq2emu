@@ -872,8 +872,10 @@ void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
 		else
 			UnlockAllSpells(client);
 		
-		if(spell->resisted && !spell->effect_rolled && spell->spell->GetSpellData()->recast > 0)
-			CheckRecast(spell->spell, client->GetPlayer(), 0.5f); // half sec recast on resisted spells (not with HostileSpellResistRoll)
+		// half sec recast on resisted spells (not with HostileSpellResistRoll); a combat art that missed keeps its recast
+		bool is_combat_art = spell->spell->GetSpellData()->type == SPELL_BOOK_TYPE_COMBAT_ART;
+		if(spell->resisted && !spell->effect_rolled && !is_combat_art && spell->spell->GetSpellData()->recast > 0)
+			CheckRecast(spell->spell, client->GetPlayer(), 0.5f);
 		else if (!spell->interrupted)
 			CheckRecast(spell->spell, client->GetPlayer());
 		else if(spell->caster && spell->caster->IsPlayer())
@@ -2356,14 +2358,22 @@ void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
 
 	int32 mode = rule_manager.GetZoneRule(zone->GetZoneID(), R_Spells, HostileSpellResistRoll)->GetInt32();
 	bool is_combat_art = (data->type == SPELL_BOOK_TYPE_COMBAT_ART);
-	if(mode <= 0 || (mode == 1 && is_combat_art))
+	if(mode <= 0)
+		return;
+
+	// a spell that deals damage shows its own damage roll; this roll only decides its other effects
+	bool damage_type_spell = SpellDealsDamage(spell);
+	// rule 1: a combat art that deals damage is decided by its own hit roll (a miss carries none of its effects,
+	// Entity::SpellAttack); one with no damage roll (taunt, detaunt, debuff, control) is rolled here
+	if(mode == 1 && is_combat_art && damage_type_spell)
 		return;
 
 	Entity* caster = spell->caster;
 	// SpellAttack sets the damage type later; before cast() only the weapon (combat arts) is known
 	int8 damage_type = is_combat_art ? caster->GetPrimaryWeaponType() : DAMAGE_PACKET_DAMAGE_TYPE_MAGIC;
-	// a spell that deals damage shows its own damage roll; this roll only decides its other effects
-	bool damage_type_spell = SpellDealsDamage(spell);
+	// spells and control arts (mez, stifle, daze, stun, root, fear, snare) land by the spell table
+	// (SpellLandChanceByCon); taunts, detaunts and debuffs land like an attack (the melee con table)
+	bool spell_table = !is_combat_art || (lua_interface && lua_interface->SpellScriptAppliesControl(spell->file_name));
 	bool was_damage_spell = spell->is_damage_spell;
 	std::vector<int32> targets = spell->GetTargets();
 	int32 rolled = 0;
@@ -2374,7 +2384,7 @@ void SpellProcess::RollHostileSpellHits(LuaSpell* spell) {
 			continue;
 
 		rolled++;
-		int8 hit_result = caster->DetermineHit(target, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, damage_type, 0, !is_combat_art, spell);
+		int8 hit_result = caster->DetermineHit(target, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, damage_type, 0, spell_table, spell);
 		if(hit_result == DAMAGE_PACKET_RESULT_SUCCESSFUL)
 			continue;
 
