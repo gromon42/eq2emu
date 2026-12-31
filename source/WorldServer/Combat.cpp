@@ -439,7 +439,11 @@ bool Entity::RangeAttack(Spawn* victim, float distance, Item* weapon, Item* ammo
 		if(weapon->ranged_info->range_low <= distance && (weapon->ranged_info->range_high + ammo->thrown_info->range) >= distance) {
 			int8 hit_result = DetermineHit(victim, DAMAGE_PACKET_TYPE_RANGE_DAMAGE, ammo->thrown_info->damage_type, ammo->thrown_info->hit_bonus, false);
 			if(hit_result == DAMAGE_PACKET_RESULT_SUCCESSFUL) {
-				DamageSpawn((Entity*)victim, DAMAGE_PACKET_TYPE_RANGE_DAMAGE, ammo->thrown_info->damage_type, weapon->ranged_info->weapon_info.damage_low3, weapon->ranged_info->weapon_info.damage_high3+ammo->thrown_info->damage_modifier, 0);
+				// the bow's damage with the player's Ranged (or Focus) mastery, as for melee weapons; NPCs keep the base damage
+				int32 low_damage = weapon->ranged_info->weapon_info.damage_low3;
+				int32 high_damage = weapon->ranged_info->weapon_info.damage_high3;
+				GetWeaponDamage(weapon, &low_damage, &high_damage);
+				DamageSpawn((Entity*)victim, DAMAGE_PACKET_TYPE_RANGE_DAMAGE, ammo->thrown_info->damage_type, low_damage, high_damage + ammo->thrown_info->damage_modifier, 0);
 				if (!multi_attack) {
 					CheckProcs(PROC_TYPE_OFFENSIVE, victim);
 					CheckProcs(PROC_TYPE_PHYSICAL_OFFENSIVE, victim);
