@@ -140,7 +140,8 @@ extern BrokerManager broker;
 using namespace std;
 
 Client::Client(EQStream* ieqs) : underworld_cooldown_timer(5000), zone_enter_timer(500), pos_update(125), quest_pos_timer(2000), lua_debug_timer(30000), delayTimer(500), transmuteID(0), temp_placement_timer(10), spawn_removal_timer(250) {
-	eqs = ieqs;
+	eqs = nullptr;
+	setConnection(ieqs);
 	ip = eqs->GetrIP();
 	port = ntohs(eqs->GetrPort());
 	merchant_transaction_id = 0;
@@ -267,7 +268,7 @@ Client::~Client() {
 		}
 		catch (...) {}
 	}
-	eqs = NULL;
+	setConnection(nullptr);
 
 	//safe_delete(autobootup_timeout);
 
@@ -341,7 +342,7 @@ void Client::QueuePacket(EQ2Packet* app, bool attemptedCombine) {
 	if (eqs) {
 		if (!eqs->CheckActive()) {
 			client_list.Remove(this);
-			eqs = 0;
+			setConnection(nullptr);
 		}
 	}
 	if (app && eqs && version > 0)
@@ -4790,7 +4791,39 @@ void Client::Disconnect(bool send_disconnect)
 	if (send_disconnect && getConnection())
 		getConnection()->SendDisconnect(true);
 
-	eqs = 0;
+	setConnection(nullptr);
+}
+
+namespace {
+	// Streams that clients point at, with how many clients point at each. The EQStreamFactory owns and deletes
+	// streams on the main thread; it asks IsStreamHeld first, so a client in a slow or hung zone never keeps a
+	// pointer to a deleted stream. Only this file's two functions take the mutex, and they call nothing else.
+	std::mutex held_streams_mutex;
+	std::map<EQStream*, int32> held_streams;
+}
+
+void Client::setConnection(EQStream* ieqs) {
+	if (ieqs == eqs)
+		return;
+
+	std::lock_guard<std::mutex> lock(held_streams_mutex);
+	if (eqs) {
+		auto itr = held_streams.find(eqs);
+		if (itr != held_streams.end() && --itr->second <= 0)
+			held_streams.erase(itr);
+	}
+	if (ieqs)
+		held_streams[ieqs]++;
+
+	eqs = ieqs;
+}
+
+bool Client::IsStreamHeld(EQStream* stream) {
+	if (!stream)
+		return false;
+
+	std::lock_guard<std::mutex> lock(held_streams_mutex);
+	return held_streams.count(stream) > 0;
 }
 
 bool Client::Summon(const char* search_name) {

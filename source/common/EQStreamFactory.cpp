@@ -310,6 +310,23 @@ void EQStreamFactory::CheckTimeout(bool remove_all)
 				s->addTimeoutDelay();
 				//give it a little time for everybody to finish with it
 			} else {
+#ifdef WORLD
+				if (!remove_all) {
+					// clients still at character select let go of the stream here
+					client_list.RemoveConnection(s);
+
+					// a client in a zone that has not processed the close yet (a busy or hung zone) still points at
+					// this stream: keep it, closed, until that client lets go, or its next use reads freed memory
+					if (Client::IsStreamHeld(s)) {
+						if (!s->IsDeleteDeferred()) {
+							s->SetDeleteDeferred();
+							LogWrite(WORLD__WARNING, 0, "World", "Keeping closed connection %s: a client still points at it, it is removed once the client lets go", stream_itr->first.c_str());
+						}
+						stream_itr++;
+						continue;
+					}
+				}
+#endif
 				//everybody is done, we can delete it now
 
 #ifdef LOGIN
@@ -319,6 +336,10 @@ void EQStreamFactory::CheckTimeout(bool remove_all)
 #endif
 				map<string,EQStream *>::iterator temp=stream_itr;
 				stream_itr++;
+#ifdef WORLD
+				if (temp->second->IsDeleteDeferred())
+					LogWrite(WORLD__WARNING, 0, "World", "Removing kept connection %s: no client points at it any more", temp->first.c_str());
+#endif
 				//let whoever has the stream outside delete it
 				#ifdef WORLD
 				client_list.RemoveConnection(temp->second);
