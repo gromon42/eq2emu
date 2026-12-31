@@ -2248,6 +2248,11 @@ sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_typ
 	return CalculateDamageAmount(target, damage, base_type, damage_type, has_spell ? spell->spell->GetSpellData()->target_type : 0, has_spell ? (sint32)spell->spell->GetSpellData()->spell_book_type : -1);
 }
 
+// tooltips: the spell's own target type and spell book type, so a spell scales with INT and a combat art with STR
+sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, SpellData* spell_data) {
+	return CalculateDamageAmount(target, damage, base_type, damage_type, spell_data ? spell_data->target_type : 0, spell_data ? (sint32)spell_data->spell_book_type : -1);
+}
+
 sint32 Entity::CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, int8 target_type, sint32 spell_book_type) {
 	if(damage_type == DAMAGE_PACKET_DAMAGE_TYPE_FOCUS) {
 		return damage; // cannot avoid focus damage
