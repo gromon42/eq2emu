@@ -2097,6 +2097,9 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 
 	ZoneServer* zone = spell->caster->GetZone();
 	Spawn* target = 0;
+	// a script that cancelled itself in cast() (a feign death that failed its roll) already told the player why:
+	// no "was successful" line and no "X cast Y on Z" line for it
+	bool cancelled_in_cast = processedSpell && IsSpellCancelQueued(spell);
 	if(processedSpell && !roll_resisted){
 		for (int32 id : spell->GetTargets()) {
 			target = zone->GetSpawnByID(id);
@@ -2118,14 +2121,14 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 			}
 
 			// passives and traits cast themselves at every zone-in and revive: no chat line for them
-			if(!passive && spell->spell->GetSpellData()->success_message.length() > 0){
+			if(!passive && !cancelled_in_cast && spell->spell->GetSpellData()->success_message.length() > 0){
 				if(client){
 					string success_message = spell->spell->GetSpellData()->success_message;
 					ReplaceEffectTokens(success_message, spell->caster, target);
 					client->Message(CHANNEL_SPELLS, success_message.c_str());
 				}
 			}
-			if(!passive && spell->spell->GetSpellData()->effect_message.length() > 0){
+			if(!passive && !cancelled_in_cast && spell->spell->GetSpellData()->effect_message.length() > 0){
 				string effect_message = spell->spell->GetSpellData()->effect_message;
 				ReplaceEffectTokens(effect_message, spell->caster, target);
 				
@@ -3640,6 +3643,13 @@ void SpellProcess::AddSpellCancel(LuaSpell* spell){
 	MSpellCancelList.writelock(__FUNCTION__, __LINE__);
 	SpellCancelList.push_back(spell);
 	MSpellCancelList.releasewritelock(__FUNCTION__, __LINE__);
+}
+
+bool SpellProcess::IsSpellCancelQueued(LuaSpell* spell) {
+	MSpellCancelList.readlock(__FUNCTION__, __LINE__);
+	bool queued = std::find(SpellCancelList.begin(), SpellCancelList.end(), spell) != SpellCancelList.end();
+	MSpellCancelList.releasereadlock(__FUNCTION__, __LINE__);
+	return queued;
 }
 
 void SpellProcess::DeleteSpell(LuaSpell* spell)
