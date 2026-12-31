@@ -1278,7 +1278,8 @@ bool Item::CheckArchetypeAdvSubclass(int8 adventure_class, map<int8, int16>* adv
 							return false;
 					}
 					else{
-						if (adv_class_levels->count(i) > 0 && adv_class_levels->at(i) != level)
+						// both subclasses must be listed, at the same level: an item for one of them is not for the class
+						if (adv_class_levels->count(i) == 0 || adv_class_levels->at(i) != level)
 							return false;
 					}
 				}
