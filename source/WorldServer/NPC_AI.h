@@ -60,6 +60,10 @@ public:
 	/// <param name="hate">The amount of hate to add</param>
 	virtual void AddHate(Entity* entity, sint32 hate);
 	virtual bool AdjustHatePosition(int32 id, bool increase);
+	/// <summary>Moves the entity the given number of places down the hate list (negative = up), one place at a time:
+	/// just under the next one below (its hate - 1, at least 1) or just over the one above (its hate + 1)</summary>
+	/// <returns>True if the entity's hate changed</returns>
+	bool ChangeHatePosition(int32 id, sint32 positions);
 	
 	/// <summary>Completely clears the hate list for this npc</summary>
 	void ClearHate(bool lockSpawnList = false);
