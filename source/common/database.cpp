@@ -426,7 +426,7 @@ void Database::AddAsyncQuery(Query* query)
 	if (mutexItr == asyncQueriesMutex.end())
 	{
 		Mutex* queryMutex = new Mutex();
-		queryMutex->SetName("AsyncQuery" + query->GetQueryID());
+		queryMutex->SetName("AsyncQuery" + std::to_string(query->GetQueryID()));
 		asyncQueriesMutex.insert(make_pair(query->GetQueryID(), queryMutex));
 	}
 	map<int32, deque<Query*>>::iterator itr = asyncQueries.find(query->GetQueryID());
