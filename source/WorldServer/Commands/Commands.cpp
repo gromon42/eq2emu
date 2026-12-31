@@ -2401,14 +2401,21 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 						Spell* spell = master_spell_list.GetSpell(item->skill_info->spell_id, item->skill_info->spell_tier);
 						int8 old_slot = 0;
 						if (spell) {
-							if(!spell->ScribeAllowed(client->GetPlayer())) {
-								client->SimpleMessage(CHANNEL_COLOR_RED, "You do not meet one of the requirements to scribe, due to class or level.");
+							int8 scribe_error = spell->GetScribeError(client->GetPlayer());
+							if(scribe_error == SCRIBE_WRONG_CLASS) {
+								client->SimpleMessage(CHANNEL_COLOR_RED, "Votre classe ne peut pas apprendre ce sort.");
+								break;
+							}
+							if(scribe_error != SCRIBE_ALLOWED) {
+								client->SimpleMessage(CHANNEL_COLOR_RED, "Vous n'avez pas le niveau requis pour apprendre ce sort.");
 								break;
 							}
 							int16 tier_up = player->GetTierUp(spell->GetSpellTier());
 							if (rule_manager.GetZoneRule(client->GetCurrentZoneID(), R_Spells, RequirePreviousTierScribe)->GetInt8() && !player->HasSpell(spell->GetSpellID(), tier_up, false, true))
 								client->SimpleMessage(CHANNEL_COLOR_RED, "You have not scribed the required previous version of this ability.");
-							else if (!player->HasSpell(spell->GetSpellID(), spell->GetSpellTier(), true)) {
+							else if (player->HasSpell(spell->GetSpellID(), spell->GetSpellTier(), true))
+								client->SimpleMessage(CHANNEL_COLOR_RED, "Vous connaissez déjà ce sort à un rang égal ou supérieur.");
+							else {
 								old_slot = player->GetSpellSlot(spell->GetSpellID());
 								player->RemoveSpellBookEntry(spell->GetSpellID());
 								player->AddSpellBookEntry(spell->GetSpellID(), spell->GetSpellTier(), old_slot, spell->GetSpellData()->spell_book_type, spell->GetSpellData()->linked_timer, true);
@@ -2424,8 +2431,10 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 								client->QueuePacket(app);
 							}
 						}
-						else
+						else {
+							client->SimpleMessage(CHANNEL_COLOR_RED, "Ce parchemin ne sert plus : ce sort n'existe pas dans notre version du jeu.");
 							LogWrite(COMMAND__ERROR, 0, "Command", "Unknown spell ID: %u and tier: %u", item->skill_info->spell_id, item->skill_info->spell_tier);
+						}
 					}
 					else if(item->generic_info.item_type == 7){
 							if(item->recipebook_info) {

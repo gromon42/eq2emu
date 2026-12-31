@@ -215,6 +215,10 @@ struct SpellScriptTimer {
 	int32			target;
 	bool			deleteWhenDone;
 };
+#define SCRIBE_ALLOWED			0
+#define SCRIBE_WRONG_CLASS		1
+#define SCRIBE_LEVEL_TOO_LOW	2
+
 struct LevelArray{
 	int8	adventure_class;
 	int8	tradeskill_class;
@@ -363,6 +367,8 @@ public:
 	bool GetSpellData(lua_State* state, std::string field);
 	bool SetSpellData(lua_State* state, std::string field, int8 fieldArg);
 	bool ScribeAllowed(Player* player);
+	// SCRIBE_ALLOWED, SCRIBE_WRONG_CLASS or SCRIBE_LEVEL_TOO_LOW
+	int8 GetScribeError(Player* player);
 	vector<LUAData*>* GetLUAData();
 	vector <LevelArray*>* GetSpellLevels();
 	vector <SpellDisplayEffect*>* GetSpellEffects();
