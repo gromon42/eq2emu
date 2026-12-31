@@ -320,7 +320,7 @@ void EQStreamFactory::CheckTimeout(bool remove_all)
 					if (Client::IsStreamHeld(s)) {
 						if (!s->IsDeleteDeferred()) {
 							s->SetDeleteDeferred();
-							LogWrite(WORLD__WARNING, 0, "World", "Keeping closed connection %s: a client still points at it, it is removed once the client lets go", stream_itr->first.c_str());
+							LogWrite(WORLD__INFO, 0, "World", "Keeping closed connection %s: a client still points at it, it is removed once the client lets go", stream_itr->first.c_str());
 						}
 						stream_itr++;
 						continue;
@@ -338,7 +338,7 @@ void EQStreamFactory::CheckTimeout(bool remove_all)
 				stream_itr++;
 #ifdef WORLD
 				if (temp->second->IsDeleteDeferred())
-					LogWrite(WORLD__WARNING, 0, "World", "Removing kept connection %s: no client points at it any more", temp->first.c_str());
+					LogWrite(WORLD__INFO, 0, "World", "Removing kept connection %s: no client points at it any more", temp->first.c_str());
 #endif
 				//let whoever has the stream outside delete it
 				#ifdef WORLD
