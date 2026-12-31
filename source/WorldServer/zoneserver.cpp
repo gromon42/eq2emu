@@ -28,6 +28,11 @@ using namespace std;
 #include <stdlib.h>
 #include <regex>
 #include <unordered_set>
+#ifdef __GLIBC__
+#include <malloc.h>
+#include <unistd.h>
+#include <chrono>
+#endif
 #include "Commands/Commands.h"
 #include "Zone/pathfinder_interface.h"
 #include "NPC_AI.h"
@@ -8682,6 +8687,39 @@ void ZoneServer::ClearHate(Entity* entity) {
 	MSpawnList.releasereadlock(__FUNCTION__, __LINE__);
 }
 
+#ifdef __GLIBC__
+static long ReadResidentKB() {
+	long resident_kb = -1;
+	FILE* statm = fopen("/proc/self/statm", "r");
+	if (statm) {
+		long size_pages = 0;
+		long resident_pages = 0;
+		if (fscanf(statm, "%ld %ld", &size_pages, &resident_pages) == 2)
+			resident_kb = resident_pages * (sysconf(_SC_PAGESIZE) / 1024);
+		fclose(statm);
+	}
+	return resident_kb;
+}
+#endif
+
+// Runs on the zone thread after its ZoneServer is deleted, with no lock held. A zone frees its spawns, maps and
+// scripts across many malloc arenas (the threads that loaded them), and glibc keeps that memory resident until
+// the top of an arena is free; malloc_trim also releases the free pages in the middle of every arena.
+static void TrimMemoryAfterZoneShutdown() {
+#ifdef __GLIBC__
+	Rule* rule = rule_manager.GetGlobalRule(R_World, TrimMemoryOnZoneShutdown);
+	if (!rule || !rule->GetBool())
+		return;
+
+	long rss_before_kb = ReadResidentKB();
+	auto start = std::chrono::steady_clock::now();
+	malloc_trim(0);
+	long long elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+	long rss_after_kb = ReadResidentKB();
+	LogWrite(ZONE__INFO, 0, "Zone", "Memory trim after zone shutdown: RSS %ld MB -> %ld MB in %lld ms", rss_before_kb / 1024, rss_after_kb / 1024, elapsed);
+#endif
+}
+
 ThreadReturnType ZoneLoop(void* tmp) {
 #ifdef WIN32
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
@@ -8699,6 +8737,7 @@ ThreadReturnType ZoneLoop(void* tmp) {
 	}
 	// we failed, time to disappear, no more processing period
 	safe_delete(zs);
+	TrimMemoryAfterZoneShutdown();
 	THREAD_RETURN(NULL);
 }
 
