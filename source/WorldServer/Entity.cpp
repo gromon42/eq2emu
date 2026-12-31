@@ -185,6 +185,13 @@ void Entity::RemoveSpells(bool unfriendlyOnly)
 	for(int i=44;i>=0;i--){
 		if(GetInfoStruct()->spell_effects[i].spell_id != 0xFFFFFFFF)
 		{
+			// a charmed pet leaving a fight (Brain::ClearEncounter) keeps the hostile spell that charms it:
+			// the charm ends on its duration, a cancel, or its caster's death or zoning
+			LuaSpell* effect_spell = GetInfoStruct()->spell_effects[i].spell;
+			if (unfriendlyOnly && effect_spell && effect_spell->spell && IsPet() && GetPetType() == PET_TYPE_CHARMED &&
+				GetOwner() && effect_spell->caster == GetOwner() && effect_spell->spell->GetSpellID() == GetPetSpellID())
+				continue;
+
 			if(!unfriendlyOnly || (unfriendlyOnly && GetInfoStruct()->spell_effects[i].spell && 
 				!GetInfoStruct()->spell_effects[i].spell->spell->GetSpellData()->friendly_spell))
 				RemoveSpellEffect(GetInfoStruct()->spell_effects[i].spell);
@@ -2560,6 +2567,17 @@ void Entity::DismissPet(Entity* pet, bool from_death, bool spawnListLocked) {
 			if(pet->IsNPC()) {
 				((NPC*)pet)->RestorePreCharmState();
 				((NPC*)pet)->SetBrain(new Brain((NPC*)pet));
+
+				// a charm that ends turns the mob on its charmer, who is still here: not when the charmer died or
+				// is zoning or camping out, or the zone is shutting down
+				bool owner_here = PetOwner && PetOwner->Alive() && PetOwner->GetZone() && PetOwner->GetZone() == pet->GetZone() &&
+					!PetOwner->GetZone()->isZoneShuttingDown();
+				if (owner_here && PetOwner->IsPlayer()) {
+					Client* owner_client = ((Player*)PetOwner)->GetClient();
+					owner_here = owner_client && !owner_client->IsZoning() && !owner_client->IsLeavingZone();
+				}
+				if (owner_here && pet->Alive())
+					pet->AddHate(PetOwner, 1);
 			}
 
 			pet->SetDismissing(false);
