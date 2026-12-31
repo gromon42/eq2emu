@@ -527,6 +527,11 @@ int main(int argc, char** argv) {
 		// a hung zone's threads still run and may hold the locks the rest of the teardown and the static
 		// destructors need: the other zones are saved, so leave now and let the supervisor restart the world
 		LogWrite(WORLD__ERROR, 0, "World", "Exiting without the full teardown: %u zone(s) are hung", hung_zones);
+
+		// the saves of the zones that did shut down may still be running as async queries: give them up to 15 s
+		for (int32 waited = 0; waited < 15000 && database.GetActiveQueryCount() > 0; waited += 100)
+			Sleep(100);
+
 		LogStop();
 		_exit(1);
 	}

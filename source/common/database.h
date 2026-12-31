@@ -62,6 +62,8 @@ public:
 	void RemoveActiveQuery(Query* query);
 	void AddActiveQuery(Query* query);
 	bool IsActiveQuery(int32 id, Query* skip=0);
+	/// <summary>Number of async queries queued or running (character saves in flight)</summary>
+	int32 GetActiveQueryCount();
 	void PingAsyncDatabase();
 	
     void AddPeerActiveQuery(int32 charID);
