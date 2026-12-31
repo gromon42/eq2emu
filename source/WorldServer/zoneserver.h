@@ -323,6 +323,7 @@ public:
 	void	AddSpawn(Spawn* spawn);
 	void	RemoveDeadEnemyList(Spawn* spawn);
 	void	RemoveDeadSpawn(Spawn* spawn);
+	bool	IsDeadSpawn(int32 spawn_id);
 	
 	void	AddSpawnGroupLocation(int32 group_id, int32 location_id, int32 spawn_location_id);
 	void	AddSpawnGroupAssociation(int32 group_id1, int32 group_id2);
