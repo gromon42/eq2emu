@@ -3854,7 +3854,9 @@ void Spawn::CalculateRunningLocation(bool stop){
 		MMovementLocations.unlock_shared();
 	}
 	
-	if (continueElseIf && GetZone() && GetTarget() != NULL && EngagedInCombat())
+	// a feared NPC keeps to its flee points (CalculateNewFearpoint): no chasing its target, no halting next to it
+	bool feared = IsEntity() && ((Entity*)this)->IsFeared();
+	if (continueElseIf && GetZone() && GetTarget() != NULL && EngagedInCombat() && !feared)
 	{
 		if (GetDistance(GetTarget()) > rule_manager.GetZoneRule(GetZoneID(), R_Combat, MaxCombatRange)->GetFloat())
 		{
