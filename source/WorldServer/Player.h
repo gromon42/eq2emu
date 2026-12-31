@@ -984,6 +984,12 @@ public:
 	void UnlockSpell(Spell* spell);
 	void UnlockSpell(int32 spell_id, int32 linked_timer_id);
 
+	/// <summary>Locks spells while stifled and combat arts while dazed, leaving the other entries as they are</summary>
+	void LockSpellBookForControl(bool stifled, bool dazed);
+
+	/// <summary>True when a stifle (spells) or a daze (combat arts) keeps this book entry locked</summary>
+	bool IsSpellEntryBlockedByControl(SpellBookEntry* entry, bool stifled, bool dazed);
+
 	/// <summary>Locks all ts spells and unlocks all normal spells</summary>
 	void LockTSSpells();
 
