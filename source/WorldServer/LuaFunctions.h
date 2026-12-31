@@ -449,6 +449,7 @@ int EQ2Emu_lua_AddThreatTransfer(lua_State* state);
 int EQ2Emu_lua_RemoveThreatTransfer(lua_State* state);
 int EQ2Emu_lua_CureByType(lua_State* state);
 int EQ2Emu_lua_CureByControlEffect(lua_State* state);
+int EQ2Emu_lua_DispelByType(lua_State* state);
 int EQ2Emu_lua_AddSpawnSpellBonus(lua_State* state);
 int EQ2Emu_lua_RemoveSpawnSpellBonus(lua_State* state);
 int EQ2Emu_lua_CancelSpell(lua_State* state);

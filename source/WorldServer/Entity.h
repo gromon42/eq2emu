@@ -1943,6 +1943,9 @@ public:
 	void ClearAllDetriments();
 	void CureDetrimentByType(int8 cure_count, int8 det_type, string cure_name, Entity* caster, int8 cure_level = 0);
 	void CureDetrimentByControlEffect(int8 cure_count, int8 det_type, string cure_name, Entity* caster, int8 cure_level = 0);
+	/// Dispels beneficial effects of det_type (2 = arcane: spells from the spell book) within a level budget, highest first.
+	/// Returns the number of effects removed.
+	int8 DispelBeneficialByType(int32 dispel_levels, int8 det_type, string dispel_name, Entity* caster);
 	vector<DetrimentalEffects>* GetDetrimentalSpellEffects();
 	void RemoveEffectsFromLuaSpell(LuaSpell* spell);
 	virtual void RemoveSkillBonus(int32 spell_id);

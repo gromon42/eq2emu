@@ -20,6 +20,7 @@
 
 #include "Entity.h"
 #include <math.h>
+#include <algorithm>
 #include "Items/Items.h"
 #include "zoneserver.h"
 #include "World.h"
@@ -3072,6 +3073,81 @@ void Entity::CureDetrimentByControlEffect(int8 cure_count, int8 control_type, st
 		RemoveDetrimentalSpell(spell);
 	}
 	remove_list.clear();
+}
+
+int8 Entity::DispelBeneficialByType(int32 dispel_levels, int8 det_type, string dispel_name, Entity* caster) {
+	ZoneServer* zone = GetZone();
+	if (dispel_levels <= 0 || !zone)
+		return 0;
+
+	bool use_classic_lvls = rule_manager.GetGlobalRule(R_Spells, UseClassicSpellLevel)->GetInt8() > 0;
+	vector<pair<int32, LuaSpell*>> candidates;
+
+	MSpellEffects.readlock(__FUNCTION__, __LINE__);
+	for (int i = 0; i < 45; i++) {
+		LuaSpell* luaspell = GetInfoStruct()->spell_effects[i].spell;
+		if (!luaspell || luaspell->deleted || !luaspell->spell || !luaspell->spell->GetSpellData())
+			continue;
+
+		SpellData* data = luaspell->spell->GetSpellData();
+		// beneficial only; every classic buff has det_type 0, so the type comes from the spell book:
+		// arcane = spells (combat arts, abilities, passives and traits never match)
+		if (!data->friendly_spell || data->det_type != 0 || data->incurable)
+			continue;
+		if (data->linked_timer == 30000) // the fighter stance group (spell 30000 "Defense")
+			continue;
+		if (!(det_type == DET_TYPE_ARCANE && data->spell_book_type == SPELL_BOOK_TYPE_SPELL))
+			continue;
+
+		bool already_listed = false;
+		for (const auto& candidate : candidates) {
+			if (candidate.second == luaspell) {
+				already_listed = true;
+				break;
+			}
+		}
+		if (already_listed)
+			continue;
+
+		// cost = the effect's level, as CureDetrimentByType reads cure_level; the lowest class level counts
+		int32 cost = -1;
+		vector<LevelArray*>* levels = luaspell->spell->GetSpellLevels();
+		for (size_t x = 0; levels && x < levels->size(); x++) {
+			LevelArray* level = levels->at(x);
+			if (!level)
+				continue;
+			int32 level_cost = (use_classic_lvls && level->classic_spell_level > 0.0f) ? (int32)std::floor(level->classic_spell_level) : (int32)(level->spell_level / 10);
+			if (cost < 0 || level_cost < cost)
+				cost = level_cost;
+		}
+		if (cost < 0)
+			cost = luaspell->initial_caster_level; // NPC and item spells have no class levels
+
+		candidates.push_back(make_pair(cost, luaspell));
+	}
+	MSpellEffects.releasereadlock(__FUNCTION__, __LINE__);
+
+	std::stable_sort(candidates.begin(), candidates.end(), [](const pair<int32, LuaSpell*>& a, const pair<int32, LuaSpell*>& b) {
+		return a.first > b.first;
+	});
+
+	int8 removed = 0;
+	int32 remaining = dispel_levels;
+	for (const auto& candidate : candidates) {
+		if (candidate.first > remaining)
+			continue;
+
+		remaining -= candidate.first;
+		LuaSpell* luaspell = candidate.second;
+		zone->SendDispellPacket(caster, this, dispel_name, (string)luaspell->spell->GetName(), DISPELL_TYPE_DISPELL);
+		// same path as a cure or a target dying: remove() runs for this target, and the caster's maintained effect
+		// drops once the spell has no target left
+		zone->RemoveTargetFromSpell(luaspell, this);
+		RemoveSpellEffect(luaspell);
+		if (removed < 255)
+			removed++;
+	}
+	return removed;
 }
 
 void Entity::RemoveDetrimentalSpell(LuaSpell* spell) {
