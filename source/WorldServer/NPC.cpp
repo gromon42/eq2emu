@@ -167,6 +167,9 @@ void NPC::Initialize(){
 	m_call_runback = false;
 	has_spells = false;
 	cast_on_aggro_completed = false;
+	m_hasPreCharmState = false;
+	m_preCharmFactionID = 0;
+	m_preCharmSpawnScriptDB = false;
 }
 
 EQ2Packet* NPC::serialize(Player* player, int16 version){

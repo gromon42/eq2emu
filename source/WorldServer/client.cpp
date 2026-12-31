@@ -2369,6 +2369,7 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 				}
 
 				// Check protect master setting and update if needed
+				pet_behavior = player->GetInfoStruct()->get_pet_behavior();
 				if (packet->getType_int8_ByName("protect_master") == 1) {
 					if ((pet_behavior & 1) == 0) {
 						player->GetInfoStruct()->set_pet_behavior(pet_behavior + 1);
@@ -5636,6 +5637,14 @@ bool Client::ChangeLevel(int16 old_level, int16 new_level, int32 xp_earned) {
 		if (pet->GetMaxPetLevel() == 0 || new_level <= pet->GetMaxPetLevel()) {
 			pet->SetLevel(new_level);
 			pet->UpdateWeapons();
+
+			// A summoned pet's stats are set by its summon spell script; let the script recompute them for the new level.
+			if (pet->GetPetType() == PET_TYPE_COMBAT && pet->GetPetSpellID() && GetCurrentZone() && GetCurrentZone()->GetSpellProcess()) {
+				MaintainedEffects* effect = player->GetMaintainedSpell(pet->GetPetSpellID());
+				LuaSpell* pet_spell = effect ? effect->spell : nullptr;
+				if (pet_spell && pet_spell->caster == player && pet_spell->spell && pet_spell->state)
+					GetCurrentZone()->GetSpellProcess()->ProcessSpell(pet_spell, false, "pet_level_up");
+			}
 			PacketStruct* command_packet = configReader.getStruct("WS_CannedEmote", GetVersion());
 			if (command_packet) {
 				command_packet->setDataByName("spawn_id", player->GetIDWithPlayerSpawn(pet));
