@@ -2282,7 +2282,7 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 		int call_result = 0;
 		{
 			// what the proc casts costs the caster nothing; the guard ends with this block
-			LuaFreeCastCall free_cast_call(state);
+			LuaFreeCastCall free_cast_call(state, LuaFreeCastCall::PROC);
 			call_result = lua_pcall(state, num_args, 0, 0);
 		}
 

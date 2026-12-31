@@ -1933,8 +1933,10 @@ int EQ2Emu_lua_CastSpell(lua_State* state) {
 	if (CasterIsLeaving(caster))
 		return 0;
 
-	// a spell script's side cast, a proc's cast or an item script's cast: free, and off the caster's own cast bar
-	bool script_cast = CalledFromSpellScript(state) || LuaFreeCastCall::InCall(state);
+	// a spell script's side cast or a proc's cast: free, and off the caster's own cast bar; an item script's cast
+	// (an item click) is free too but keeps the cast bar
+	bool script_cast = CalledFromSpellScript(state) || LuaFreeCastCall::InProcCall(state);
+	LuaFreeCastCall::PendingFreeCast free_cast(script_cast || LuaFreeCastCall::InCall(state));
 	target->GetZone()->ProcessSpell(master_spell_list.GetSpell(spell_id, spell_tier), (Entity*)caster, (Entity*)target, true, false, NULL, custom_cast_time, false, script_cast);
 	return 0;
 }
@@ -12954,8 +12956,10 @@ int EQ2Emu_lua_CastCustomSpell(lua_State* state) {
 		return 0;
 	}
 
-	// a spell script's side cast, a proc's cast or an item script's cast: free, and off the caster's own cast bar
-	bool script_cast = CalledFromSpellScript(state) || LuaFreeCastCall::InCall(state);
+	// a spell script's side cast or a proc's cast: free, and off the caster's own cast bar; an item script's cast
+	// (an item click) is free too but keeps the cast bar
+	bool script_cast = CalledFromSpellScript(state) || LuaFreeCastCall::InProcCall(state);
+	LuaFreeCastCall::PendingFreeCast free_cast(script_cast || LuaFreeCastCall::InCall(state));
 	target->GetZone()->ProcessSpell(NULL, (Entity*)caster, (Entity*)target, true, false, spell, 0, false, script_cast);
 	return 0;
 }

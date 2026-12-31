@@ -1341,8 +1341,8 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		lua_spell->spell = spell;
 		lua_spell->is_loaded_recast = false;
 		lua_spell->script_cast = script_cast && caster->IsPlayer();
-		// script_cast here means cast from Lua by a spell script, a proc or an item script: free for any caster
-		lua_spell->free_cast = script_cast;
+		// cast from Lua by a spell script or a proc (script_cast), or by an item script (pending mark): free for any caster
+		lua_spell->free_cast = script_cast || LuaFreeCastCall::FreeCastPending();
 
 		int32 target_id = target->GetID();
 		lua_spell->initial_target = target_id;

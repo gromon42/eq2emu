@@ -91,24 +91,44 @@ extern std::unordered_map<std::string, std::function<void(Spell*, const std::str
 
 // Marks a Lua call whose casts cost the caster nothing: proc()/proc_ext() in Entity::CastProc (spell and item
 // procs) and every item script entry (LuaInterface::CallItemScript). CastSpell/CastCustomSpell made from that
-// lua_State while the guard lives are free casts (LuaSpell::free_cast), and take the script_cast path.
+// lua_State while the guard lives are free casts (LuaSpell::free_cast). A proc's casts also take the script_cast
+// path (no queue, fizzle, cast bar or lock); an item script's casts (an item click) keep the normal cast bar.
 // The marker is thread_local: a Lua cast runs ProcessSpell synchronously on the thread that called the script, and
 // each zone runs on its own thread, so another thread never sees it. It names the one lua_State being called, so a
 // spawn, quest or zone script run nested inside the call (a proc that kills its target) is not marked; a nested guard
 // saves the outer marker and puts it back when it ends, on every return path.
 class LuaFreeCastCall {
 public:
-	explicit LuaFreeCastCall(lua_State* state) : previous(current) { current = state; }
-	~LuaFreeCastCall() { current = previous; }
+	enum Kind { PROC, ITEM_SCRIPT };
+	LuaFreeCastCall(lua_State* state, Kind kind) : previous(current), previous_kind(current_kind) { current = state; current_kind = kind; }
+	~LuaFreeCastCall() { current = previous; current_kind = previous_kind; }
 	LuaFreeCastCall(const LuaFreeCastCall&) = delete;
 	LuaFreeCastCall& operator=(const LuaFreeCastCall&) = delete;
 
 	/// <summary>True when the script running on this lua_State was called as a proc or an item script</summary>
 	static bool InCall(lua_State* state) { return state != nullptr && state == current; }
+	/// <summary>True when the script running on this lua_State was called as a proc</summary>
+	static bool InProcCall(lua_State* state) { return InCall(state) && current_kind == PROC; }
+
+	// Set by the Lua cast functions around their ProcessSpell call: that cast is free even when it keeps the cast bar
+	class PendingFreeCast {
+	public:
+		explicit PendingFreeCast(bool is_free) : previous_pending(pending) { pending = is_free; }
+		~PendingFreeCast() { pending = previous_pending; }
+		PendingFreeCast(const PendingFreeCast&) = delete;
+		PendingFreeCast& operator=(const PendingFreeCast&) = delete;
+	private:
+		bool previous_pending;
+	};
+	/// <summary>True while a Lua cast function marked the ProcessSpell call it is making as free</summary>
+	static bool FreeCastPending() { return pending; }
 
 private:
 	lua_State* previous;
+	Kind previous_kind;
 	static inline thread_local lua_State* current = nullptr;
+	static inline thread_local Kind current_kind = PROC;
+	static inline thread_local bool pending = false;
 };
 
 struct LuaSpell{

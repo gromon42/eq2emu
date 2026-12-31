@@ -907,8 +907,9 @@ void LuaInterface::RemoveSpawnScript(const char* name) {
 bool LuaInterface::CallItemScript(lua_State* state, int8 num_parameters, std::string* returnValue) {
 	if(shutting_down)
 		return false;
-	// an item click or any other item script entry: what it casts costs the wearer nothing (the item's recast limits it)
-	LuaFreeCastCall free_cast_call(state);
+	// an item click or any other item script entry: what it casts costs the wearer nothing (the item's recast limits it),
+	// with the normal cast bar
+	LuaFreeCastCall free_cast_call(state, LuaFreeCastCall::ITEM_SCRIPT);
 	if(!state || lua_pcall(state, num_parameters, 1, 0) != 0){
 		if (state){
 			const char* err = lua_tostring(state, -1);
@@ -936,8 +937,9 @@ bool LuaInterface::CallItemScript(lua_State* state, int8 num_parameters, std::st
 bool LuaInterface::CallItemScript(lua_State* state, int8 num_parameters, sint64* returnValue) {
 	if(shutting_down)
 		return false;
-	// an item click or any other item script entry: what it casts costs the wearer nothing (the item's recast limits it)
-	LuaFreeCastCall free_cast_call(state);
+	// an item click or any other item script entry: what it casts costs the wearer nothing (the item's recast limits it),
+	// with the normal cast bar
+	LuaFreeCastCall free_cast_call(state, LuaFreeCastCall::ITEM_SCRIPT);
 	if(!state || lua_pcall(state, num_parameters, 1, 0) != 0){
 		if (state){
 			const char* err = lua_tostring(state, -1);
