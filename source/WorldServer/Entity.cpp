@@ -160,9 +160,12 @@ void Entity::GetShownSpellEffects(SpellEffects* list) {
 	int8 count = 0;
 	for (int i = 0; i < 45; i++) {
 		SpellEffects* effect = &GetInfoStruct()->spell_effects[i];
+		// unlisted passives granted by a trait (the trait list, or given by CharacterTrait such as the Fighter,
+		// Priest, Mage and Scout Archetype effects) keep their bonuses but get no icon
 		if (effect->spell_id != 0xFFFFFFFF && effect->spell && effect->spell->spell &&
 			effect->spell->spell->GetSpellData()->spell_book_type == SPELL_BOOK_TYPE_NOT_SHOWN &&
-			master_trait_list.GetTrait(effect->spell->spell->GetSpellID()))
+			(master_trait_list.GetTrait(effect->spell->spell->GetSpellID()) ||
+			 effect->spell->spell->GetSpellData()->given_by_type == GivenByType::GivenBy_CharacterTrait))
 			continue;
 		list[count++] = *effect;
 	}
