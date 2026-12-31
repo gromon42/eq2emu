@@ -1401,6 +1401,7 @@ struct Proc {
 #define PROC_TYPE_PHYSICAL_ATTEMPT		20
 #define PROC_TYPE_MAGICAL_ATTEMPT		21
 #define PROC_TYPE_POWER_SPENT			23 // the entity paid a spell's power cost (GetLastPowerSpent gives the amount)
+#define PROC_TYPE_DEATH_SAVE			22 // fires when a hit would kill: the entity is held at 1 hp while the proc runs
 
 struct ThreatTransfer {
 	int32		Target;
@@ -1585,6 +1586,7 @@ public:
 	bool			ProcAttack(Spawn* victim, int8 damage_type, int32 low_damage, int32 high_damage, string name, string success_msg, string effect_msg);
 	bool            SpellHeal(Spawn* target, float distance, LuaSpell* luaspell, string heal_type, int32 low_heal, int32 high_heal, int8 crit_mod = 0, bool no_calcs = false, string custom_spell_name="");
 	int8			DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHitBonus, bool is_caster_spell, LuaSpell* lua_spell = nullptr);
+	int8			DetermineHitOnNPC(Entity* victim, int8 type, float ToHitBonus, bool behind, sint32 weapon_skill, float weapon_skill_bonus, float npc_skill_bonus);
 	float			GetDamageTypeResistPercentage(int8 damage_type);
 	float			GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua_spell, float bonus = 0.0f);
 	float			GetDamageTypeResist(int8 damage_type);
@@ -1919,6 +1921,11 @@ public:
 	/// <param name='target'>The target of the proc if it goes off</param>
 	void CheckProcs(int8 type, Spawn* target);
 
+	/// <summary>Called when damage left this entity at 0 hp, before it is killed: with a death save proc (type 22)
+	/// it is held at 1 hp and the proc runs (it may heal, and should RemoveProc itself)</summary>
+	/// <returns>True if the entity is still alive afterwards, and must not be killed</returns>
+	bool TryDeathSave(Spawn* attacker);
+
 	/// <summary>Clears the entire proc list</summary>
 	void ClearProcs();
 
@@ -1947,6 +1954,9 @@ public:
 	void ClearAllDetriments();
 	void CureDetrimentByType(int8 cure_count, int8 det_type, string cure_name, Entity* caster, int8 cure_level = 0);
 	void CureDetrimentByControlEffect(int8 cure_count, int8 det_type, string cure_name, Entity* caster, int8 cure_level = 0);
+	/// Dispels beneficial effects of det_type (2 = arcane: spells from the spell book) within a level budget, highest first.
+	/// Returns the number of effects removed.
+	int8 DispelBeneficialByType(int32 dispel_levels, int8 det_type, string dispel_name, Entity* caster);
 	vector<DetrimentalEffects>* GetDetrimentalSpellEffects();
 	void RemoveEffectsFromLuaSpell(LuaSpell* spell);
 	virtual void RemoveSkillBonus(int32 spell_id);
@@ -2211,6 +2221,9 @@ private:
 	// int8 = type, vector<Proc*> = list of pointers to proc info
 	map <int8, vector<Proc*> > m_procList;
 	Mutex MProcList;
+	// TryDeathSave: a death save is running (a death save inside it does nothing), and whether its proc ran
+	bool in_death_save = false;
+	bool death_save_proc_cast = false;
 
 	/// <summary>Actually calls the lua script to cast the proc</summary>
 	/// <param name='proc'>Proc to be cast</param>

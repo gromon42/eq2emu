@@ -298,6 +298,10 @@ void RuleManager::Init()
 	RULE_INIT(R_Combat, YellGuardFactions, "11,12,34,44,45,102,214"); // /yell: city and guard factions whose guards answer; these NPCs are never attacked by responders
 	RULE_INIT(R_Combat, GuardsIgnoreFactionAggro, "1"); // 1 = city guards (see YellGuardFactions) never attack players on sight for faction and show as threatening, not kill-on-sight; they still fight back and factions are unchanged
 	RULE_INIT(R_Combat, LevelDifferenceHitModifier, "3.0"); // points of hit chance (melee and combat arts; spells use SpellLandChanceByCon) lost per level the target is above the attacker, gained per level below; 0 disables
+	RULE_INIT(R_Combat, MeleeHitChanceByCon, "97,95,90,85,78,70,60"); // base % for melee, ranged and combat arts to land on an NPC (not players or bots), by the NPC's con colour seen by the attacker: grey, green, blue, white, yellow, orange, red; then +-5 at most for weapon skill against 5 x level, plus the ammo hit bonus, clamped 5-98
+	RULE_INIT(R_Combat, NPCAvoidanceSplit, "40,30,30"); // how the swings that don't land on an NPC are split: parry, dodge (block when the NPC holds a shield), plain miss
+	RULE_INIT(R_Combat, NPCRiposteShareOfParry, "20"); // % of an NPC's parries of melee swings from the front that are ripostes (the NPC swings back)
+	RULE_INIT(R_Combat, NPCArmorPerLevel, "20"); // mitigation x level for NPCs (not bots) without armor of their own, against auto-attacks only (20 = 20% against an even-level attacker); 0 disables; applied when the NPC's bonuses are recalculated (spawn, buffs)
 
 	/* SPAWN */
 	RULE_INIT(R_Spawn, SpeedMultiplier, "300"); // note: this value was 1280 until 6/1/2009, then was 600 til Sep 2009, when it became 300...?

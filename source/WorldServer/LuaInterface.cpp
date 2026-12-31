@@ -1645,6 +1645,7 @@ void LuaInterface::RegisterFunctions(lua_State* state) {
 	lua_register(state, "RemoveThreatTransfer", EQ2Emu_lua_RemoveThreatTransfer);
 	lua_register(state, "CureByType", EQ2Emu_lua_CureByType);
 	lua_register(state, "CureByControlEffect", EQ2Emu_lua_CureByControlEffect);
+	lua_register(state, "DispelByType", EQ2Emu_lua_DispelByType);
 	lua_register(state, "AddSpawnSpellBonus", EQ2Emu_lua_AddSpawnSpellBonus);
 	lua_register(state, "RemoveSpawnSpellBonus", EQ2Emu_lua_RemoveSpawnSpellBonus);
 	lua_register(state, "CancelSpell", EQ2Emu_lua_CancelSpell);
@@ -1899,6 +1900,7 @@ void LuaInterface::RegisterFunctions(lua_State* state) {
 	lua_register(state,"InSameRaid", EQ2Emu_lua_InSameRaid);
 	lua_register(state,"GetRaid", EQ2Emu_lua_GetRaid);
 	lua_register(state,"AdjustHatePosition", EQ2Emu_lua_AdjustHatePosition);
+	lua_register(state,"ChangeThreatPosition", EQ2Emu_lua_ChangeThreatPosition);
 	lua_register(state,"RemoveCharacterProperty", EQ2Emu_lua_RemoveCharacterProperty);
 	lua_register(state,"RemoveSpell", EQ2Emu_lua_RemoveSpell);
 }

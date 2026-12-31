@@ -35,6 +35,7 @@
 #include <cmath>
 #include <algorithm>
 #include <math.h>
+#include "RaceTypes/RaceTypes.h"
 
 extern Classes classes;
 extern ConfigReader configReader;
@@ -43,8 +44,25 @@ extern RuleManager rule_manager;
 extern LuaInterface* lua_interface;
 extern World world;
 extern MasterFactionList master_faction_list;
+extern MasterRaceTypeList race_types_list;
 
 #define PROC_CHAIN_MAX_DEPTH 8
+
+// Reads up to count comma separated numbers from a rule string into out; returns how many were read
+static int8 ParseRuleFloatList(const char* list, float* out, int8 count) {
+	int8 parsed = 0;
+	while(list && parsed < count) {
+		char* end = nullptr;
+		float value = strtof(list, &end);
+		if(end == list)
+			break;
+		out[parsed++] = value;
+		list = end;
+		while(*list == ',' || *list == ' ')
+			list++;
+	}
+	return parsed;
+}
 
 /* ******************************************************************************
 
@@ -906,6 +924,8 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 		}
 	}
 	
+	// skill buffs and debuffs (and gear) of an attacker without the weapon skill, capped like skillAddedByWeapon
+	float npc_skill_bonus = 0.0f;
 	if (skill)
 		bonus += (skill->current_val+skillAddedByWeapon) / 25;
 	else if (!is_caster_spell && IsNPC()) {
@@ -921,7 +941,7 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 			npc_skill_stat = ITEM_STAT_PIERCING;
 
 		if (npc_skill_stat != 0xFFFFFFFF) {
-			float npc_skill_bonus = std::min(GetStat(npc_skill_stat) + GetStat(ITEM_STAT_WEAPON_SKILLS), GetRuleSkillMaxBonus());
+			npc_skill_bonus = std::min(GetStat(npc_skill_stat) + GetStat(ITEM_STAT_WEAPON_SKILLS), GetRuleSkillMaxBonus());
 			bonus += npc_skill_bonus / 25;
 		}
 	}
@@ -990,6 +1010,8 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 	}
 	if(skill)
 		roll_chance -= skill->current_val / 10;
+	// the attacker's weapon skill with its capped bonus; without the skill (NPCs) it counts at the 5 x level cap
+	sint32 weapon_skill_val = skill ? (sint32)skill->current_val : -1;
 
 	LogWrite(COMBAT__DEBUG, 9, "Combat", "Chance: fchance %f, roll_chance %i", chance, roll_chance);
 
@@ -1000,6 +1022,11 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 
 		if(entity_victim->IsImmune(IMMUNITY_TYPE_RIPOSTE))
 		return DAMAGE_PACKET_RESULT_RIPOSTE;
+
+		// NPC victims (not bots): the landing chance is the con table, and the swings that don't land are split
+		// into parries (a share of them ripostes), dodges (blocks with a shield) and misses
+		if(victim->IsNPC() && !victim->IsBot())
+			return DetermineHitOnNPC(entity_victim, type, ToHitBonus, behind, weapon_skill_val, skillAddedByWeapon, npc_skill_bonus);
 
 		// Avoidance Instructions: https://forums.daybreakgames.com/eq2/index.php?threads/avoidance-faq.482979/
 
@@ -1096,6 +1123,95 @@ int8 Entity::DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHi
 	return DAMAGE_PACKET_RESULT_SUCCESSFUL;
 }
 
+// Melee, ranged and combat arts against an NPC victim (not a bot). The landing chance T comes from the con table
+// MeleeHitChanceByCon, moved by the attacker's weapon skill against 5 x level (at most 5 points either way) and the
+// ammo hit bonus. The 100 - T swings that don't land are split by NPCAvoidanceSplit into parries, dodges (blocks
+// when the NPC holds a shield) and plain misses; NPCRiposteShareOfParry percent of the parries in front are ripostes.
+// weapon_skill is the attacker's skill value (-1 without the skill, counted at the cap), weapon_skill_bonus its
+// capped gear and buff bonus, npc_skill_bonus the capped bonus of an attacker without the skill.
+int8 Entity::DetermineHitOnNPC(Entity* victim, int8 type, float ToHitBonus, bool behind, sint32 weapon_skill, float weapon_skill_bonus, float npc_skill_bonus) {
+	static const float default_by_con[7] = { 97.0f, 95.0f, 90.0f, 85.0f, 78.0f, 70.0f, 60.0f };
+	static const float default_split[3] = { 40.0f, 30.0f, 30.0f };
+
+	sint16 attacker_level = GetInfoStruct()->get_effective_level() != 0 ? GetInfoStruct()->get_effective_level() : GetLevel();
+	sint16 victim_level = victim->GetInfoStruct()->get_effective_level() != 0 ? victim->GetInfoStruct()->get_effective_level() : victim->GetLevel();
+	if(attacker_level < 1)
+		attacker_level = 1;
+	if(victim_level < 1)
+		victim_level = 1;
+
+	int8 con = GetArrowColorForLevels(attacker_level, victim_level);
+	if(con > ARROW_COLOR_RED)
+		con = ARROW_COLOR_RED;
+
+	float by_con[7];
+	int8 parsed = ParseRuleFloatList(rule_manager.GetZoneRule(GetZoneID(), R_Combat, MeleeHitChanceByCon)->GetString(), by_con, 7);
+	float base = parsed == 7 ? by_con[con] : default_by_con[con];
+
+	float skill_cap = 5.0f * attacker_level;
+	float skill_value = weapon_skill >= 0 ? (float)weapon_skill + weapon_skill_bonus : skill_cap + npc_skill_bonus;
+	float skill_adj = std::clamp((skill_value - skill_cap) / 10.0f, -5.0f, 5.0f);
+
+	float land = std::clamp(base + skill_adj + ToHitBonus, 5.0f, 98.0f);
+	float avoid = 100.0f - land;
+
+	float split[3];
+	if(ParseRuleFloatList(rule_manager.GetZoneRule(GetZoneID(), R_Combat, NPCAvoidanceSplit)->GetString(), split, 3) != 3 ||
+	   split[0] < 0.0f || split[1] < 0.0f || split[2] < 0.0f || split[0] + split[1] + split[2] <= 0.0f) {
+		split[0] = default_split[0];
+		split[1] = default_split[1];
+		split[2] = default_split[2];
+	}
+	float split_total = split[0] + split[1] + split[2];
+	float parry_below = avoid * split[0] / split_total;
+	float dodge_below = avoid * (split[0] + split[1]) / split_total;
+
+	float roll = MakeRandomFloat(0.0f, 100.0f);
+	LogWrite(COMBAT__DEBUG, 9, "Combat", "NPCAvoid: %s -> %s, con %u base %.1f, skill %.1f (%.0f vs %.0f), to hit %.1f, T %.1f, B %.1f, r %.2f",
+		GetName(), victim->GetName(), con, base, skill_adj, skill_value, skill_cap, ToHitBonus, land, avoid, roll);
+
+	if(roll < parry_below) {
+		// ripostes only against melee swings from the front
+		if(type != DAMAGE_PACKET_TYPE_RANGE_DAMAGE && !behind && victim->InFrontSpawn((Spawn*)this, victim->GetX(), victim->GetZ())) {
+			float riposte_share = rule_manager.GetZoneRule(GetZoneID(), R_Combat, NPCRiposteShareOfParry)->GetFloat();
+			if(MakeRandomFloat(0.0f, 100.0f) < riposte_share) {
+				LogWrite(COMBAT__DEBUG, 9, "Combat", "NPCAvoid: riposte");
+				victim->CheckProcs(PROC_TYPE_RIPOSTE, this);
+				return DAMAGE_PACKET_RESULT_RIPOSTE;
+			}
+		}
+		LogWrite(COMBAT__DEBUG, 9, "Combat", "NPCAvoid: parry");
+		victim->CheckProcs(PROC_TYPE_PARRY, this);
+		return DAMAGE_PACKET_RESULT_PARRY;
+	}
+
+	if(roll < dodge_below) {
+		bool has_shield = false;
+		EquipmentItemList* equipment = victim->GetEquipmentList();
+		if(equipment) {
+			equipment->MEquipmentItems.lock();
+			Item* secondary = equipment->items[EQ2_SECONDARY_SLOT];
+			has_shield = secondary && secondary->details.item_id > 0 && secondary->IsShield();
+			equipment->MEquipmentItems.unlock();
+		}
+		if(has_shield) {
+			LogWrite(COMBAT__DEBUG, 9, "Combat", "NPCAvoid: block");
+			victim->CheckProcs(PROC_TYPE_BLOCK, this);
+			return DAMAGE_PACKET_RESULT_BLOCK;
+		}
+		LogWrite(COMBAT__DEBUG, 9, "Combat", "NPCAvoid: dodge");
+		victim->CheckProcs(PROC_TYPE_EVADE, this);
+		return DAMAGE_PACKET_RESULT_DODGE;
+	}
+
+	if(roll < avoid) {
+		LogWrite(COMBAT__DEBUG, 9, "Combat", "NPCAvoid: miss");
+		return DAMAGE_PACKET_RESULT_MISS;
+	}
+
+	return DAMAGE_PACKET_RESULT_SUCCESSFUL;
+}
+
 float Entity::GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua_spell, float bonus) {
 	static const float default_by_con[7] = { 97.0f, 95.0f, 90.0f, 85.0f, 78.0f, 70.0f, 60.0f };
 
@@ -1113,17 +1229,7 @@ float Entity::GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua
 	// the rule lists seven comma separated numbers; anything else falls back to the defaults
 	float by_con[7];
 	const char* table = rule_manager.GetZoneRule(GetZoneID(), R_Spells, SpellLandChanceByCon)->GetString();
-	int8 parsed = 0;
-	while(table && parsed < 7) {
-		char* end = nullptr;
-		float value = strtof(table, &end);
-		if(end == table)
-			break;
-		by_con[parsed++] = value;
-		table = end;
-		while(*table == ',' || *table == ' ')
-			table++;
-	}
+	int8 parsed = ParseRuleFloatList(table, by_con, 7);
 	float chance = parsed == 7 ? by_con[con] : default_by_con[con];
 
 	// resistibility against the usual value for the spell's tier: class spells run 0.90 at tier 1 down to 0.76 at tier 10
@@ -1397,6 +1503,23 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 		}
 	}
 
+	// UNDEAD_DAMAGE_TAKEN (750) on the victim: percent more damage taken from an undead attacker (melee, ranged,
+	// spells, procs and ticks alike), at most double
+	if (damage > 0 && !take_power && !ignore_attacker && victim != this) {
+		float undead_damage_taken = 0.0f;
+		victim->MStats.lock();
+		std::map<int16, float>::iterator undead_itr = victim->stats.find(ITEM_STAT_UNDEAD_DAMAGE_TAKEN);
+		if (undead_itr != victim->stats.end())
+			undead_damage_taken = undead_itr->second;
+		victim->MStats.unlock();
+
+		if (undead_damage_taken > 0.0f && race_types_list.GetRaceBaseType(GetModelType()) == UNDEAD) {
+			if (undead_damage_taken > 100.0f)
+				undead_damage_taken = 100.0f;
+			damage = (sint32)((float)damage * (1.0f + undead_damage_taken / 100.0f));
+		}
+	}
+
 	bool useWards = false;
 
 	if(damage <= 0){
@@ -1492,7 +1615,7 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 		GetZone()->SendDamagePacket(attacker, victim, DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE, DAMAGE_PACKET_RESULT_NO_DAMAGE, damage_type, 0, spell_name);
 	}
 
-	if (victim->GetHP() <= 0)
+	if (victim->GetHP() <= 0 && !victim->TryDeathSave(this))
 		KillSpawn(victim, type, damage_type, blow_type, is_melee_spawn);
 	else {
 		victim->CheckProcs(PROC_TYPE_DEFENSIVE, this);
@@ -2098,6 +2221,8 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 										(proc->item != nullptr) ? proc->item->GetItemScript() : "NO_ITEM");
 	
 	if (lua_isfunction(state, lua_gettop(state))) {
+		if (type == PROC_TYPE_DEATH_SAVE)
+			death_save_proc_cast = true;
 		if (item_proc) {
 			num_args++;
 			lua_interface->SetItemValue(state, proc->item);
@@ -2179,6 +2304,39 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 		proc->spell->MScriptMutex.releasewritelock(__FUNCTION__, __LINE__);
 	}
 	return true;
+}
+
+bool Entity::TryDeathSave(Spawn* attacker) {
+	ZoneServer* zone = GetZone();
+	// GetSpawnType() 3 = already killed (ZoneServer::KillSpawn sets it)
+	if (in_death_save || GetHP() > 0 || !zone || GetSpawnType() == 3 || zone->IsDeadSpawn(GetID()))
+		return false;
+
+	bool has_save = false;
+	MProcList.readlock(__FUNCTION__, __LINE__);
+	map<int8, vector<Proc*> >::iterator itr = m_procList.find(PROC_TYPE_DEATH_SAVE);
+	if (itr != m_procList.end() && !itr->second.empty())
+		has_save = true;
+	MProcList.releasereadlock(__FUNCTION__, __LINE__);
+	if (!has_save)
+		return false;
+
+	in_death_save = true;
+	death_save_proc_cast = false;
+	// SetHP will not raise a player marked dead, and the hit at 0 hp marked it so
+	SetAlive(true);
+	SetHP(1);
+	// CheckProcs works on a copy of the list: the proc may RemoveProc itself
+	CheckProcs(PROC_TYPE_DEATH_SAVE, attacker);
+	in_death_save = false;
+
+	if (death_save_proc_cast && GetHP() > 0)
+		return true;
+
+	// no proc ran (its chance roll failed): the hit kills after all
+	if (GetHP() > 0)
+		SetHP(0);
+	return false;
 }
 
 void Entity::CheckProcs(int8 type, Spawn* target) {
@@ -2432,6 +2590,9 @@ float Entity::CalculateSpellMitigation(int8 damage_type, int16 attacker_level) {
 	case DAMAGE_PACKET_DAMAGE_TYPE_SLASH:
 	case DAMAGE_PACKET_DAMAGE_TYPE_PIERCE:
 	case DAMAGE_PACKET_DAMAGE_TYPE_CRUSH:
+		// NPCs (not bots) don't mitigate combat arts: their armor counts against auto-attacks only
+		if(IsNPC() && !IsBot())
+			return 0.0f;
 		return CalculateMitigation(DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE, damage_type, attacker_level);
 	case DAMAGE_PACKET_DAMAGE_TYPE_HEAT:
 		resist = info->get_heat();

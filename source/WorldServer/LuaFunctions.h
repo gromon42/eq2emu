@@ -450,6 +450,7 @@ int EQ2Emu_lua_AddThreatTransfer(lua_State* state);
 int EQ2Emu_lua_RemoveThreatTransfer(lua_State* state);
 int EQ2Emu_lua_CureByType(lua_State* state);
 int EQ2Emu_lua_CureByControlEffect(lua_State* state);
+int EQ2Emu_lua_DispelByType(lua_State* state);
 int EQ2Emu_lua_AddSpawnSpellBonus(lua_State* state);
 int EQ2Emu_lua_RemoveSpawnSpellBonus(lua_State* state);
 int EQ2Emu_lua_CancelSpell(lua_State* state);
@@ -707,6 +708,7 @@ int EQ2Emu_lua_IsInRaid(lua_State* state);
 int EQ2Emu_lua_InSameRaid(lua_State* state);
 int EQ2Emu_lua_GetRaid(lua_State* state);
 int EQ2Emu_lua_AdjustHatePosition(lua_State* state);
+int EQ2Emu_lua_ChangeThreatPosition(lua_State* state);
 int EQ2Emu_lua_RemoveCharacterProperty(lua_State* state);
 int EQ2Emu_lua_RemoveSpell(lua_State* state);
 #endif
