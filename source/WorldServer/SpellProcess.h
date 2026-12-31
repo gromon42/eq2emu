@@ -437,6 +437,8 @@ public:
 	HeroicOPEncounter GetHeroicOPEncounter(Client* client);
 
 	void AddSpellCancel(LuaSpell* spell);
+	/// <summary>True when the spell is queued for cancel (CancelSpell from its script, among others) and not yet cancelled</summary>
+	bool IsSpellCancelQueued(LuaSpell* spell);
 
 	void DeleteSpell(LuaSpell* spell);
 
