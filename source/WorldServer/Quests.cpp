@@ -349,6 +349,7 @@ Quest::Quest(Quest* old_quest){
 	reward_comment = old_quest->reward_comment;
 	reward_exp = old_quest->reward_exp;
 	reward_tsexp = old_quest->reward_tsexp;
+	reward_spells = old_quest->reward_spells;
 	generated_coin = old_quest->generated_coin;
 	completed_flag = old_quest->completed_flag;
 	has_sent_last_update = old_quest->has_sent_last_update;
@@ -1027,9 +1028,10 @@ EQ2Packet* Quest::QuestJournalReply(int16 version, int32 player_crc, Player* pla
 		packet->setSubstructArrayDataByName("reward_data", "unknown8", 1, 1);
 		packet->setDataByName("unknown8b", 255);
 
-		if (version >= 1096) {
+		// the 373 and 546 structs have deletable and shareable too (562-1095 keep them in unknown3)
+		if (version >= 1096 || (version >= 373 && version <= 561)) {
 			packet->setDataByName("deletable", (int8)CanDeleteQuest());
-			packet->setDataByName("shareable", (int8)CanShareQuestCriteria(player->GetClient(),false));
+			packet->setDataByName("shareable", (int8)(player->GetClient() ? CanShareQuestCriteria(player->GetClient(),false) : false));
 		}
 		else {
 			packet->setDataByName("unknown3", 1, 5); // this supposed to be CanDeleteQuest?
@@ -1110,7 +1112,9 @@ EQ2Packet* Quest::QuestJournalReply(int16 version, int32 player_crc, Player* pla
 			}
 			packet->setDataByName("task_groups_completed", task_groups_completed);
 			packet->setArrayLengthByName("num_task_groups", total_task_groups);
-			if (IsTracked() /*display_quest_helper*/ && task_groups_completed < total_task_groups)
+			// the helper shows the quest opened in the journal (Client current_quest_id); with none, any tracked quest
+			int32 helper_quest_id = (player && player->GetClient()) ? player->GetClient()->GetCurrentQuestID() : 0;
+			if (IsTracked() /*display_quest_helper*/ && task_groups_completed < total_task_groups && (helper_quest_id == 0 || helper_quest_id == id))
 				packet->setDataByName("display_quest_helper", 1);
 			int16 index = 0;
 			QuestStep* step = 0;
