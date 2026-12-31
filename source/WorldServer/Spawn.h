@@ -57,6 +57,8 @@
 #define DAMAGE_PACKET_TYPE_RANGE_DAMAGE		0xE2
 #define DAMAGE_PACKET_TYPE_RANGE_SPELL_DMG	0xE3
 #define DAMAGE_PACKET_TYPE_RANGE_SPELL_DMG2	0xEA
+// server side only: a ranged auto-attack crit, sent as a ranged hit with the crit flag (SendDamagePacket)
+#define DAMAGE_PACKET_TYPE_RANGE_CRIT_DMG	0xE6
 
 #define DAMAGE_PACKET_RESULT_NO_DAMAGE		0
 #define DAMAGE_PACKET_RESULT_SUCCESSFUL		1		
