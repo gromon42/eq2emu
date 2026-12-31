@@ -1400,6 +1400,7 @@ struct Proc {
 #define PROC_TYPE_RANGED_DEFENSE		19
 #define PROC_TYPE_PHYSICAL_ATTEMPT		20
 #define PROC_TYPE_MAGICAL_ATTEMPT		21
+#define PROC_TYPE_DEATH_SAVE			22 // fires when a hit would kill: the entity is held at 1 hp while the proc runs
 
 struct ThreatTransfer {
 	int32		Target;
@@ -1919,6 +1920,11 @@ public:
 	/// <param name='target'>The target of the proc if it goes off</param>
 	void CheckProcs(int8 type, Spawn* target);
 
+	/// <summary>Called when damage left this entity at 0 hp, before it is killed: with a death save proc (type 22)
+	/// it is held at 1 hp and the proc runs (it may heal, and should RemoveProc itself)</summary>
+	/// <returns>True if the entity is still alive afterwards, and must not be killed</returns>
+	bool TryDeathSave(Spawn* attacker);
+
 	/// <summary>Clears the entire proc list</summary>
 	void ClearProcs();
 
@@ -2208,6 +2214,9 @@ private:
 	// int8 = type, vector<Proc*> = list of pointers to proc info
 	map <int8, vector<Proc*> > m_procList;
 	Mutex MProcList;
+	// TryDeathSave: a death save is running (a death save inside it does nothing), and whether its proc ran
+	bool in_death_save = false;
+	bool death_save_proc_cast = false;
 
 	/// <summary>Actually calls the lua script to cast the proc</summary>
 	/// <param name='proc'>Proc to be cast</param>

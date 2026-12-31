@@ -1615,7 +1615,7 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 		GetZone()->SendDamagePacket(attacker, victim, DAMAGE_PACKET_TYPE_SIMPLE_DAMAGE, DAMAGE_PACKET_RESULT_NO_DAMAGE, damage_type, 0, spell_name);
 	}
 
-	if (victim->GetHP() <= 0)
+	if (victim->GetHP() <= 0 && !victim->TryDeathSave(this))
 		KillSpawn(victim, type, damage_type, blow_type, is_melee_spawn);
 	else {
 		victim->CheckProcs(PROC_TYPE_DEFENSIVE, this);
@@ -2221,6 +2221,8 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 										(proc->item != nullptr) ? proc->item->GetItemScript() : "NO_ITEM");
 	
 	if (lua_isfunction(state, lua_gettop(state))) {
+		if (type == PROC_TYPE_DEATH_SAVE)
+			death_save_proc_cast = true;
 		if (item_proc) {
 			num_args++;
 			lua_interface->SetItemValue(state, proc->item);
@@ -2302,6 +2304,39 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 		proc->spell->MScriptMutex.releasewritelock(__FUNCTION__, __LINE__);
 	}
 	return true;
+}
+
+bool Entity::TryDeathSave(Spawn* attacker) {
+	ZoneServer* zone = GetZone();
+	// GetSpawnType() 3 = already killed (ZoneServer::KillSpawn sets it)
+	if (in_death_save || GetHP() > 0 || !zone || GetSpawnType() == 3 || zone->IsDeadSpawn(GetID()))
+		return false;
+
+	bool has_save = false;
+	MProcList.readlock(__FUNCTION__, __LINE__);
+	map<int8, vector<Proc*> >::iterator itr = m_procList.find(PROC_TYPE_DEATH_SAVE);
+	if (itr != m_procList.end() && !itr->second.empty())
+		has_save = true;
+	MProcList.releasereadlock(__FUNCTION__, __LINE__);
+	if (!has_save)
+		return false;
+
+	in_death_save = true;
+	death_save_proc_cast = false;
+	// SetHP will not raise a player marked dead, and the hit at 0 hp marked it so
+	SetAlive(true);
+	SetHP(1);
+	// CheckProcs works on a copy of the list: the proc may RemoveProc itself
+	CheckProcs(PROC_TYPE_DEATH_SAVE, attacker);
+	in_death_save = false;
+
+	if (death_save_proc_cast && GetHP() > 0)
+		return true;
+
+	// no proc ran (its chance roll failed): the hit kills after all
+	if (GetHP() > 0)
+		SetHP(0);
+	return false;
 }
 
 void Entity::CheckProcs(int8 type, Spawn* target) {
