@@ -179,6 +179,7 @@ ZoneServer::ZoneServer(const char* name) {
 	spellProcess = nullptr;
 	tradeskillMgr = nullptr;
 	watchdogTimestamp = Timer::GetCurrentTime2();
+	watchdogHungReported = 0;
 
 	lifetime_client_count = 0;
 	
@@ -410,15 +411,6 @@ void ZoneServer::Init()
 	pthread_detach(ZoneThread);
 	pthread_create(&SpawnThread, NULL, SpawnLoop, this);
 	pthread_detach(SpawnThread);
-#endif
-}
-
-void ZoneServer::CancelThreads() {
-#ifdef WIN32
-	LogWrite(WORLD__ERROR, 1, "World", "Zone %s is hung, however CancelThreads is unsupported for WIN32.", GetZoneName());
-#else
-	pthread_cancel(ZoneThread);
-	pthread_cancel(SpawnThread);
 #endif
 }
 

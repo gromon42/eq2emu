@@ -3264,7 +3264,6 @@ void ZoneList::WatchdogHeartbeat()
 	ZoneServer* tmp = 0;
 	MZoneList.writelock(__FUNCTION__, __LINE__);
 
-	bool match = false;
 	for (zone_iter = zlist.begin(); zone_iter != zlist.end(); zone_iter++)
 	{
 		tmp = *zone_iter;
@@ -3273,16 +3272,15 @@ void ZoneList::WatchdogHeartbeat()
 			int32 curTime = Timer::GetCurrentTime2();
 			sint64 diff = (sint64)curTime - (sint64)tmp->GetWatchdogTime();
 			if (diff > 120000)
-			{				
-				LogWrite(WORLD__ERROR, 1, "World", "Zone %s is hung for %i milliseconds.. attempting to cancel threads...", tmp->GetZoneName(), diff);
-#ifndef WIN32
-				tmp->CancelThreads();
-				zlist.erase(zone_iter);
-				safe_delete(tmp);
-#endif
-				MZoneList.releasewritelock(__FUNCTION__, __LINE__);
-				match = true;
-				break;				
+			{
+				// Still hung after the shutdown attempt. The zone's threads are left alone: pthread_cancel on them
+				// unwinds through catch(...) blocks and aborts the whole world ("exception not rethrown"), and a
+				// cancelled thread would leave its locks held anyway. Log it once a minute; a restart clears it.
+				if (tmp->GetWatchdogHungReported() == 0 || curTime - tmp->GetWatchdogHungReported() >= 60000) {
+					tmp->SetWatchdogHungReported(curTime);
+					LogWrite(WORLD__ERROR, 1, "World", "Zone %s is still hung %lld milliseconds after its shutdown attempt; its threads are left running (cancelling them would abort the world). Players in it stay stuck until a restart.", tmp->GetZoneName(), (long long)diff);
+				}
+				continue;
 			}
 			else if (diff > 90000 && !tmp->isZoneShuttingDown())
 			{
@@ -3326,8 +3324,7 @@ void ZoneList::WatchdogHeartbeat()
 			}
 		}
 	}
-	if(!match)
-		MZoneList.releasewritelock(__FUNCTION__, __LINE__);
+	MZoneList.releasewritelock(__FUNCTION__, __LINE__);
 }
 
 void World::LoadRegionMaps(std::string zoneFile)
