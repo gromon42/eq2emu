@@ -40,6 +40,7 @@ class Entity;
 class NPC;
 class Trade;
 struct LuaSpell;
+struct SpellData;
 struct GroupMemberInfo;
 
 struct BonusValues{
@@ -2060,6 +2061,7 @@ public:
 	sint32 CalculateHateAmount(Spawn* target, sint32 amt);
 	sint32 CalculateHealAmount(Spawn* target, sint32 amt, int8 crit_mod, bool* crit, bool skip_crit_mod = false);
 	sint32 CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, LuaSpell* spell);
+	sint32 CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, SpellData* spell_data);
 	sint32 CalculateDamageAmount(Spawn* target, sint32 damage, int8 base_type, int8 damage_type, int8 spell_target_type, sint32 spell_book_type = -1);
 	sint32 CalculateFormulaByStat(sint32 value, int16 stat);
 	int32 CalculateFormulaByStat(int32 value, int16 stat);

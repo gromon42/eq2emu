@@ -24,6 +24,8 @@
 #include "Traits/Traits.h"
 #include "AltAdvancement/AltAdvancement.h"
 #include <cmath>
+#include <algorithm>
+#include <cctype>
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -313,6 +315,53 @@ int16 Spell::GetLevelRequired(Player* player){
 	return ret;
 }
 
+namespace {
+	// Damage type of a tooltip line ("Inflicts 56 - 76 mental damage"), read from the word before "damage".
+	// When no damage word is found, spells count as magic (INT path) and every other ability as melee
+	// (STR path), which is how CalculateDamageAmount scales the real cast through spell_book_type.
+	int8 GetTooltipDamageType(const std::string& text, const SpellData* spell_data) {
+		static const struct {
+			const char* word;
+			int8 type;
+		} damage_words[] = {
+			{ "melee damage", DAMAGE_PACKET_DAMAGE_TYPE_CRUSH },
+			{ "slashing damage", DAMAGE_PACKET_DAMAGE_TYPE_SLASH },
+			{ "crushing damage", DAMAGE_PACKET_DAMAGE_TYPE_CRUSH },
+			{ "piercing damage", DAMAGE_PACKET_DAMAGE_TYPE_PIERCE },
+			{ "heat damage", DAMAGE_PACKET_DAMAGE_TYPE_HEAT },
+			{ "fire damage", DAMAGE_PACKET_DAMAGE_TYPE_HEAT },
+			{ "cold damage", DAMAGE_PACKET_DAMAGE_TYPE_COLD },
+			{ "magic damage", DAMAGE_PACKET_DAMAGE_TYPE_MAGIC },
+			{ "arcane damage", DAMAGE_PACKET_DAMAGE_TYPE_MAGIC },
+			{ "mental damage", DAMAGE_PACKET_DAMAGE_TYPE_MENTAL },
+			{ "divine damage", DAMAGE_PACKET_DAMAGE_TYPE_DIVINE },
+			{ "disease damage", DAMAGE_PACKET_DAMAGE_TYPE_DISEASE },
+			{ "poison damage", DAMAGE_PACKET_DAMAGE_TYPE_POISON },
+		};
+
+		std::string lower(text);
+		std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+
+		size_t best_pos = std::string::npos;
+		int8 best_type = 0;
+		for (const auto& entry : damage_words) {
+			size_t pos = lower.find(entry.word);
+			if (pos != std::string::npos && (best_pos == std::string::npos || pos < best_pos)) {
+				best_pos = pos;
+				best_type = entry.type;
+			}
+		}
+
+		if (best_pos != std::string::npos)
+			return best_type;
+
+		if (spell_data && spell_data->spell_book_type == SPELL_BOOK_TYPE_SPELL)
+			return DAMAGE_PACKET_DAMAGE_TYPE_MAGIC;
+
+		return DAMAGE_PACKET_DAMAGE_TYPE_CRUSH;
+	}
+}
+
 void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, Client* client, bool display_tier) {
 	int8 current_tier = client->GetPlayer()->GetSpellTier(spell->id);
 	Spell* next_spell;
@@ -451,7 +500,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					effect_message.replace(effect_message.find("%DML"), 6, damage);
 				}
@@ -465,7 +514,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 						
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					effect_message.replace(effect_message.find("%DMH"), 6, damage);
 				}
@@ -479,7 +528,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 						
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					effect_message.replace(effect_message.find("%LDML"), 7, damage);
 				}
@@ -493,7 +542,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 						
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					effect_message.replace(effect_message.find("%LDMH"), 7, damage);
 				}
@@ -637,7 +686,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = next_spell->lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 						
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					damage.erase(damage.find_last_not_of('0') + 1, std::string::npos);
 					effect_message.replace(effect_message.find("%DML"), 6, damage);
@@ -652,7 +701,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = next_spell->lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 						
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					damage.erase(damage.find_last_not_of('0') + 1, std::string::npos);
 					effect_message.replace(effect_message.find("%DMH"), 6, damage);
@@ -667,7 +716,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = next_spell->lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 						
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					effect_message.replace(effect_message.find("%LDML"), 7, damage);
 				}
@@ -681,7 +730,7 @@ void Spell::SetAAPacketInformation(PacketStruct* packet, AltAdvanceData* data, C
 					else
 						value = next_spell->lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 						
-					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+					value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					string damage = to_string((int)round(value));
 					effect_message.replace(effect_message.find("%LDMH"), 7, damage);
 				}
@@ -884,7 +933,7 @@ void Spell::SetPacketInformation(PacketStruct* packet, Client* client, bool disp
 				else
 					value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 				
-				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 				string damage = to_string((int)round(value));
 				effect_message.replace(effect_message.find("%DML"), 6, damage);
 			}
@@ -898,7 +947,7 @@ void Spell::SetPacketInformation(PacketStruct* packet, Client* client, bool disp
 				else
 					value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 					
-				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 				string damage = to_string((int)round(value));
 				effect_message.replace(effect_message.find("%DMH"), 6, damage);
 			}
@@ -912,7 +961,7 @@ void Spell::SetPacketInformation(PacketStruct* packet, Client* client, bool disp
 				else
 					value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 
-				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 				string damage = to_string((int)round(value));
 				effect_message.replace(effect_message.find("%LDML"), 7, damage);
 			}
@@ -926,7 +975,7 @@ void Spell::SetPacketInformation(PacketStruct* packet, Client* client, bool disp
 				else
 					value = lua_data[data_index]->int_value * client->GetPlayer()->GetLevel();
 				
-				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+				value = client->GetPlayer()->CalculateDamageAmount(nullptr, value, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 				string damage = to_string((int)round(value));
 				effect_message.replace(effect_message.find("%LDMH"), 7, damage);
 			}
@@ -955,7 +1004,7 @@ void Spell::SetPacketInformation(PacketStruct* packet, Client* client, bool disp
 					else if(spell->friendly_spell && skillName == "Ministration")
 						newMin = (int32)client->GetPlayer()->CalculateHealAmount(nullptr, (sint32)minValue, 0, &crit, true);
 					else
-						newMin = (int32)client->GetPlayer()->CalculateDamageAmount(nullptr, (sint32)minValue, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+						newMin = (int32)client->GetPlayer()->CalculateDamageAmount(nullptr, (sint32)minValue, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					
 					int32 newMax = maxValue;
 					if(skillName == "Aggression")
@@ -963,7 +1012,7 @@ void Spell::SetPacketInformation(PacketStruct* packet, Client* client, bool disp
 					else if(spell->friendly_spell && skillName == "Ministration")
 						newMax = (int32)client->GetPlayer()->CalculateHealAmount(nullptr, (sint32)maxValue, 0, &crit, true);
 					else
-						newMax = (int32)client->GetPlayer()->CalculateDamageAmount(nullptr, (sint32)maxValue, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, spell->type, spell->target_type);
+						newMax = (int32)client->GetPlayer()->CalculateDamageAmount(nullptr, (sint32)maxValue, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, GetTooltipDamageType(effect_message, spell), spell);
 					
 					std::string newStr = std::to_string(newMin) + " - " + std::to_string(newMax);
 
