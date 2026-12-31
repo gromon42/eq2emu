@@ -946,7 +946,7 @@ void Entity::SetSecondaryLastAttackTime(int32 new_time){
 }
 
 void Entity::GetWeaponDamage(Item* item, int32* low_damage, int32* high_damage) {
-	if(!low_damage || !high_damage)
+	if(!low_damage || !high_damage || !item || !item->weapon_info)
 		return;
 	int32 selected_low_dmg = item->weapon_info->damage_low3;
 	int32 selected_high_dmg = item->weapon_info->damage_high3;
@@ -956,43 +956,30 @@ void Entity::GetWeaponDamage(Item* item, int32* low_damage, int32* high_damage) 
 		if(skillMultiplier <= 0.0f) {
 			skillMultiplier = 1.0f;
 		}
+		// weapon skill at which the base damage starts to rise, and at which it reaches the mastery damage
 		int32 min_level_skill = (int32)((float)item->generic_info.adventure_default_level*skillMultiplier);
 		int32 rec_level_skill = (int32)((float)item->details.recommended_level*skillMultiplier);
 		if(min_level_skill > rec_level_skill) {
-			rec_level_skill = rec_level_skill;
+			rec_level_skill = min_level_skill;
 		}
 		
 		Skill* masterySkill = ((Player*)this)->skill_list.GetSkill(item->generic_info.skill_req2);
 		if(masterySkill) {
 		LogWrite(PLAYER__DEBUG, 0, "Player", "Item %s has skill %s %u requirement", item->name.c_str(), masterySkill->name.data.c_str(), item->generic_info.skill_req2);
-			int16 skillID = master_item_list.GetItemStatIDByName(masterySkill->name.data);
 			int32 skill_chance = (int32)CalculateSkillWithBonus((char*)masterySkill->name.data.c_str(), master_item_list.GetItemStatIDByName(masterySkill->name.data), false);
-			if(skill_chance >= min_level_skill && skill_chance < rec_level_skill) {
-				int32 diff_skill = rec_level_skill - skill_chance;
-				if(diff_skill < 1) {
-					selected_low_dmg = item->weapon_info->damage_low2;
-					selected_high_dmg = item->weapon_info->damage_high2;
-				}
-				else {
-					diff_skill += 1;
-					double logResult = log((double)diff_skill) / skillMultiplier;
-					if(logResult > 1.0f) {
-						logResult = .95f;
-					}
-					
-					selected_low_dmg = (int32)((double)item->weapon_info->damage_low2 * (1.0 - logResult));
-					if(selected_low_dmg < item->weapon_info->damage_low3) {
-						selected_low_dmg = item->weapon_info->damage_low3;
-					}
-					selected_high_dmg = (int32)((double)item->weapon_info->damage_high2 * (1.0 - logResult));
-					if(selected_high_dmg < item->weapon_info->damage_high3) {
-						selected_high_dmg = item->weapon_info->damage_high3;
-					}
-				}
-			}
-			else if(skill_chance >= rec_level_skill) {
+			if(skill_chance >= rec_level_skill) {
 				selected_low_dmg = item->weapon_info->damage_low2;
 				selected_high_dmg = item->weapon_info->damage_high2;
+			}
+			else if(skill_chance > min_level_skill) {
+				// linear from base (damage 3) at min_level_skill to mastery (damage 2) at rec_level_skill;
+				// rec_level_skill > skill_chance > min_level_skill here, so the span is at least 2
+				sint64 span = (sint64)rec_level_skill - (sint64)min_level_skill;
+				sint64 progress = (sint64)skill_chance - (sint64)min_level_skill;
+				sint64 base_low = item->weapon_info->damage_low3;
+				sint64 base_high = item->weapon_info->damage_high3;
+				selected_low_dmg = (int32)(base_low + ((sint64)item->weapon_info->damage_low2 - base_low) * progress / span);
+				selected_high_dmg = (int32)(base_high + ((sint64)item->weapon_info->damage_high2 - base_high) * progress / span);
 			}
 		}
 	}
