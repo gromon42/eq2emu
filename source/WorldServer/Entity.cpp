@@ -1351,22 +1351,29 @@ void Entity::RemoveMaintainedSpell(LuaSpell* luaspell){
 }
 
 void Entity::RemoveSpellEffect(LuaSpell* spell) {
-	bool found = false;
+	// every slot holding this spell goes: a slot left behind would point to the LuaSpell once it is deleted
+	int32 removed = 0;
 	MSpellEffects.writelock(__FUNCTION__, __LINE__);
+	SpellEffects* effects = GetInfoStruct()->spell_effects;
 	for(int i=0;i<45;i++) {
-		if (found) {
-			GetInfoStruct()->spell_effects[i-1] = GetInfoStruct()->spell_effects[i];
+		if (effects[i].spell == spell) {
+			removed++;
+			continue;
 		}
-		if (GetInfoStruct()->spell_effects[i].spell == spell)
-			found = true;
+		if (removed)
+			effects[i - removed] = effects[i];
 	}
-	if (found) {
+	if (removed) {
+		if (removed > 1)
+			LogWrite(SPELL__ERROR, 0, "Spell", "%s: spell %s held %u spell effect slots, all removed", GetName(), spell->spell ? spell->spell->GetName() : "?", removed);
 		LogWrite(SPELL__DEBUG, 0, "Spell", "%s RemoveSpellEffect %s (%u).", spell->spell->GetName(), GetName(), GetID());
 		GetZone()->GetSpellProcess()->RemoveTargetFromSpell(spell, this);
-		memset(&GetInfoStruct()->spell_effects[44], 0, sizeof(SpellEffects));
-		GetInfoStruct()->spell_effects[44].spell_id = 0xFFFFFFFF;
-		GetInfoStruct()->spell_effects[44].inherited_spell_id = 0;
-		GetInfoStruct()->spell_effects[44].spell = nullptr;
+		for(int i = 45 - removed; i < 45; i++) {
+			memset(&effects[i], 0, sizeof(SpellEffects));
+			effects[i].spell_id = 0xFFFFFFFF;
+			effects[i].inherited_spell_id = 0;
+			effects[i].spell = nullptr;
+		}
 		changed = true;
 		info_changed = true;
 		AddChangedZoneSpawn();

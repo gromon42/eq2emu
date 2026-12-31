@@ -595,6 +595,9 @@ public:
 	MaintainedEffects* GetFreeMaintainedSpellSlot();
 	MaintainedEffects* GetMaintainedSpell(int32 id, bool on_char_load = false);
 	MaintainedEffects* GetMaintainedSpellBySlot(int8 slot);
+	/// <summary>On character load: the maintained effect a saved spell effect row belongs to. Prefers the same slot_pos,
+	/// and never returns a maintained spell that already backs another spell effect slot (stacked copies of one spell).</summary>
+	MaintainedEffects* GetMaintainedSpellForEffect(int32 id, int8 slot_pos);
 	MaintainedEffects* GetMaintainedSpells();
 	SpellEffects* GetFreeSpellEffectSlot();
 	SpellEffects* GetSpellEffects();
