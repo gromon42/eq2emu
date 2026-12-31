@@ -35,6 +35,7 @@
 #include <cmath>
 #include <algorithm>
 #include <math.h>
+#include "RaceTypes/RaceTypes.h"
 
 extern Classes classes;
 extern ConfigReader configReader;
@@ -43,6 +44,7 @@ extern RuleManager rule_manager;
 extern LuaInterface* lua_interface;
 extern World world;
 extern MasterFactionList master_faction_list;
+extern MasterRaceTypeList race_types_list;
 
 #define PROC_CHAIN_MAX_DEPTH 8
 
@@ -1394,6 +1396,23 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 				if (damage < 0)
 					damage = 0;
 			}
+		}
+	}
+
+	// UNDEAD_DAMAGE_TAKEN (750) on the victim: percent more damage taken from an undead attacker (melee, ranged,
+	// spells, procs and ticks alike), at most double
+	if (damage > 0 && !take_power && !ignore_attacker && victim != this) {
+		float undead_damage_taken = 0.0f;
+		victim->MStats.lock();
+		std::map<int16, float>::iterator undead_itr = victim->stats.find(ITEM_STAT_UNDEAD_DAMAGE_TAKEN);
+		if (undead_itr != victim->stats.end())
+			undead_damage_taken = undead_itr->second;
+		victim->MStats.unlock();
+
+		if (undead_damage_taken > 0.0f && race_types_list.GetRaceBaseType(GetModelType()) == UNDEAD) {
+			if (undead_damage_taken > 100.0f)
+				undead_damage_taken = 100.0f;
+			damage = (sint32)((float)damage * (1.0f + undead_damage_taken / 100.0f));
 		}
 	}
 
