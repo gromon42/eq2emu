@@ -1400,6 +1400,7 @@ struct Proc {
 #define PROC_TYPE_RANGED_DEFENSE		19
 #define PROC_TYPE_PHYSICAL_ATTEMPT		20
 #define PROC_TYPE_MAGICAL_ATTEMPT		21
+#define PROC_TYPE_POWER_SPENT			23 // the entity paid a spell's power cost (GetLastPowerSpent gives the amount)
 #define PROC_TYPE_DEATH_SAVE			22 // fires when a hit would kill: the entity is held at 1 hp while the proc runs
 
 struct ThreatTransfer {
@@ -1936,6 +1937,9 @@ public:
 
 	void SetThreatTransfer(ThreatTransfer* transfer);
 	ThreatTransfer* GetThreatTransfer() { return m_threatTransfer; }
+	/// <summary>Power paid for this entity's last spell cast (set before the type 23 procs fire)</summary>
+	int32 GetLastPowerSpent() { return last_power_spent; }
+	void SetLastPowerSpent(int32 val) { last_power_spent = val; }
 	int8 GetTraumaCount();
 	int8 GetArcaneCount();
 	int8 GetNoxiousCount();
@@ -2235,6 +2239,7 @@ private:
 	mutable std::shared_mutex MSnareValues;
 
 	ThreatTransfer* m_threatTransfer;
+	int32 last_power_spent = 0;
 
 	GroupMemberInfo* group_member_info;
 

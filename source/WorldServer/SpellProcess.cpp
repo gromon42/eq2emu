@@ -966,6 +966,10 @@ bool SpellProcess::TakePower(LuaSpell* spell, int32 custom_power_req){
 			spell->caster->SetPower(spell->caster->GetPower() - req);
 			if(spell->caster->IsPlayer() && spell->caster->GetZone())
 				spell->caster->GetZone()->TriggerCharSheetTimer();
+			if(req > 0) {
+				spell->caster->SetLastPowerSpent(req);
+				spell->caster->CheckProcs(PROC_TYPE_POWER_SPENT, spell->caster);
+			}
 			return true;
 		}
 	}

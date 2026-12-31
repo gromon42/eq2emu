@@ -89,6 +89,7 @@ int EQ2Emu_lua_GetCurrentHP(lua_State* state);
 int EQ2Emu_lua_GetMaxHP(lua_State* state);
 int EQ2Emu_lua_GetMaxHPBase(lua_State* state);
 int EQ2Emu_lua_GetCurrentPower(lua_State* state);
+int EQ2Emu_lua_GetLastPowerSpent(lua_State* state);
 int EQ2Emu_lua_GetName(lua_State* state);
 int EQ2Emu_lua_GetMaxPower(lua_State* state);
 int EQ2Emu_lua_GetMaxPowerBase(lua_State* state);
