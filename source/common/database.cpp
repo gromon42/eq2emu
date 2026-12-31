@@ -574,6 +574,14 @@ bool Database::IsActiveQuery(int32 id, Query* skip) {
 	return false;
 }
 
+int32 Database::GetActiveQueryCount()
+{
+	DBQueryMutex.readlock(__FUNCTION__, __LINE__);
+	int32 count = activeQuerySessions.size();
+	DBQueryMutex.releasereadlock(__FUNCTION__, __LINE__);
+	return count;
+}
+
 bool Database::LocalIsActiveQuery(int32 id, Query* skip)
 {
 	bool isActive = false;

@@ -549,7 +549,8 @@ class ZoneList {
 	void ProcessWhoQuery(vector<string>* queries, ZoneServer* zone, vector<Entity*>* players, bool isGM);
 	void SendZoneList(Client* client);
 	void WritePlayerStatistics();
-	void ShutDownZones();
+	/// <summary>Shuts every zone down and waits for them; returns how many hung zones (watchdog stale 120 s) it gave up on</summary>
+	int32 ShutDownZones();
 	void ReloadMail();
 	void ReloadSpawns();
 	
