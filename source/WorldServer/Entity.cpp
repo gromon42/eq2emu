@@ -1722,6 +1722,28 @@ void Entity::CalculateBonuses(){
 		
 	ItemStatsValues* values = equipment_list.CalculateEquipmentBonuses(this);
 	CalculateSpellBonuses(values);
+
+	// Skill buffs and debuffs (AddSkillBonus) count like item skill bonuses: each is added to the stat that
+	// combat reads for that skill (weapon skills, Parry, Defense, Deflection, Focus, casting skills), so the
+	// same MaxSkillBonusByLevel cap covers gear and buffs together. The skill values themselves (saved,
+	// rolled for skill-ups) never include them; the skills window adds them for display.
+	map<int32, float> skill_bonus_totals;
+	if (IsPlayer())
+		((Player*)this)->GetSkills()->GetSkillBonusTotals(skill_bonus_totals);
+	else if (IsNPC())
+		((NPC*)this)->GetSkillBonusTotals(skill_bonus_totals);
+
+	for (map<int32, float>::iterator sb_itr = skill_bonus_totals.begin(); sb_itr != skill_bonus_totals.end(); sb_itr++) {
+		Skill* bonus_skill = master_skill_list.GetSkill(sb_itr->first);
+		if (!bonus_skill)
+			continue;
+		int32 bonus_stat = master_item_list.GetItemStatIDByName(bonus_skill->name.data);
+		if (bonus_stat == 0xFFFFFFFF)
+			continue;
+		MStats.lock();
+		stats[bonus_stat] += sb_itr->second;
+		MStats.unlock();
+	}
 	
 	info->set_cur_mitigation(info->get_mitigation_base());
 	
