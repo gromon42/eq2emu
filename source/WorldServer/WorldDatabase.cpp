@@ -4614,7 +4614,8 @@ void WorldDatabase::LoadEntityCommands(ZoneServer* zone) {
 
 	DatabaseResult result;
 	if (!database_new.Select(&result, "SELECT `command_list_id`, `command_text`, `distance`, `command`, `error_text`, `cast_time`, `spell_visual` FROM `entity_commands` ORDER BY `id`")) {
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
 		return;
 	}
 
@@ -6842,8 +6843,10 @@ void WorldDatabase::SaveCharacterCurrentLang(int32 id, int32 char_id, Client *cl
 }
 
 void WorldDatabase::SaveCharacterLang(int32 char_id, int32 lang_id) {
-	if (!database_new.Query("INSERT INTO character_languages (char_id, language_id) VALUES (%u, %u)", char_id, lang_id))
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+	if (!database_new.Query("INSERT INTO character_languages (char_id, language_id) VALUES (%u, %u)", char_id, lang_id)) {
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+	}
 }
 
 // JA - this is not used yet, lots more to consider for storing player history
@@ -6853,7 +6856,8 @@ void WorldDatabase::LoadCharacterHistory(int32 char_id, Player *player)
 
 	// Use -1 on type and subtype to turn the enum into an int and make it a 0 index
 	if (!database_new.Select(&result, "SELECT type-1, subtype-1, value, value2, location, event_id, event_date FROM character_history WHERE char_id = %u", char_id)) {
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
 		return;
 	}
 
@@ -7751,7 +7755,8 @@ void WorldDatabase::LoadNPCAppearanceEquipmentData(ZoneServer* zone, int32 spawn
 								 spawn_id))
 	{
 		
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
 		return;
 	}
 
@@ -7784,7 +7789,8 @@ void WorldDatabase::LoadZoneFlightPaths(ZoneServer* zone) {
 	int32 total = 0;
 
 	if (!database_new.Select(&result, "SELECT id, speed, flying, early_dismount FROM flight_paths WHERE zone_id = %u", zone->GetZoneID())) {
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
 		return;
 	}
 
@@ -7814,7 +7820,8 @@ void WorldDatabase::LoadZoneFlightPathLocations(ZoneServer* zone) {
 									  "ORDER BY loc.id",
 									  zone->GetZoneID()))
 	{
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
 		return;
 	}
 
@@ -7845,7 +7852,8 @@ void WorldDatabase::LoadCharacterLUAHistory(int32 char_id, Player* player) {
 	int32 total = 0;
 
 	if (!database_new.Select(&result, "SELECT event_id, value, value2 FROM character_lua_history WHERE char_id = %u", char_id)) {
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
 		return;
 	}
 
@@ -8264,7 +8272,8 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 	multimap<LuaSpell*, Entity*> restoreSpells;
 	// Use -1 on type and subtype to turn the enum into an int and make it a 0 index
 	if (!database_new.Select(&result, "SELECT name, caster_char_id, target_char_id, target_type, spell_id, effect_slot, slot_pos, icon, icon_backdrop, conc_used, tier, total_time, expire_timestamp, lua_file, custom_spell, damage_remaining, effect_bitmask, num_triggers, had_triggers, cancel_after_triggers, crit, last_spellattack_hit, interrupted, resisted, has_damaged, custom_function, caster_level FROM character_spell_effects WHERE charid = %u and db_effect_type = %u", char_id, db_spell_type)) {
-		LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
 		return;
 	}
 	InfoStruct* info = player->GetInfoStruct();
