@@ -92,6 +92,9 @@ WorldDatabase database;
 GuildList guild_list;
 Chat chat;
 	
+extern volatile bool RunLoops;
+
+#define ZONE_HUNG_RESTART_MS 300000
 extern ConfigReader configReader;
 extern LoginServer loginserver;
 extern World world;
@@ -1792,10 +1795,11 @@ void ZoneList::WritePlayerStatistics() {
 	MZoneList.releasereadlock(__FUNCTION__, __LINE__);
 }
 
-void ZoneList::ShutDownZones(){
+int32 ZoneList::ShutDownZones(){
 	LogWrite(WORLD__INFO, 0, "World", "Shutting down all zones, please wait...");
 	list<ZoneServer*>::iterator zone_itr;
 	int32 size = 0;
+	int32 hung = 0;
 	MZoneList.readlock(__FUNCTION__, __LINE__);
 	for (zone_itr = zlist.begin(); zone_itr != zlist.end(); zone_itr++){
 		(*zone_itr)->Shutdown();
@@ -1804,11 +1808,23 @@ void ZoneList::ShutDownZones(){
 	MZoneList.releasereadlock(__FUNCTION__, __LINE__);
 	while(size > 0){
 		Sleep(10);
+		// a hung zone (no tick for 120 s) never finishes its shutdown: once only hung zones are left, stop waiting
+		int32 now = Timer::GetCurrentTime2();
+		hung = 0;
 		MZoneList.readlock(__FUNCTION__, __LINE__);
 		size = zlist.size();
+		for (zone_itr = zlist.begin(); zone_itr != zlist.end(); zone_itr++) {
+			if ((sint64)now - (sint64)(*zone_itr)->GetWatchdogTime() > 120000)
+				hung++;
+		}
 		MZoneList.releasereadlock(__FUNCTION__, __LINE__);
+		if (size > 0 && hung == size) {
+			LogWrite(WORLD__ERROR, 0, "World", "Zone shutdown: %u hung zone(s) left behind, the others are shut down", hung);
+			return hung;
+		}
 	}
 	LogWrite(WORLD__INFO, 0, "World", "Zone shutdown complete");
+	return 0;
 }
 
 void ZoneList::ReloadMail() {
@@ -3275,10 +3291,18 @@ void ZoneList::WatchdogHeartbeat()
 			{
 				// Still hung after the shutdown attempt. The zone's threads are left alone: pthread_cancel on them
 				// unwinds through catch(...) blocks and aborts the whole world ("exception not rethrown"), and a
-				// cancelled thread would leave its locks held anyway. Log it once a minute; a restart clears it.
-				if (tmp->GetWatchdogHungReported() == 0 || curTime - tmp->GetWatchdogHungReported() >= 60000) {
+				// cancelled thread would leave its locks held anyway. Log it once a minute; ZONE_HUNG_RESTART_MS after
+				// the shutdown attempt, stop the world the way SIGINT does (net.cpp's main loop ends, the other zones
+				// shut down and save their players) so the supervisor restarts it.
+				if (diff >= ZONE_HUNG_RESTART_MS && RunLoops) {
+					// stuck for good: a clean world stop (players saved, the hung zone left behind) and the
+					// supervisor (Dawn) starts the world again, instead of a zone stuck all night
+					LogWrite(WORLD__ERROR, 0, "World", "Zone %s is still hung %lld milliseconds after its shutdown attempt: stopping the world cleanly so it restarts", tmp->GetZoneName(), (long long)diff);
+					RunLoops = false;
+				}
+				else if (tmp->GetWatchdogHungReported() == 0 || curTime - tmp->GetWatchdogHungReported() >= 60000) {
 					tmp->SetWatchdogHungReported(curTime);
-					LogWrite(WORLD__ERROR, 1, "World", "Zone %s is still hung %lld milliseconds after its shutdown attempt; its threads are left running (cancelling them would abort the world). Players in it stay stuck until a restart.", tmp->GetZoneName(), (long long)diff);
+					LogWrite(WORLD__ERROR, 1, "World", "Zone %s is still hung %lld milliseconds after its shutdown attempt; its threads are left running (cancelling them would abort the world), the world stops cleanly at %u ms", tmp->GetZoneName(), (long long)diff, ZONE_HUNG_RESTART_MS);
 				}
 				continue;
 			}

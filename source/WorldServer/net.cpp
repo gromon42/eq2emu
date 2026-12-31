@@ -522,7 +522,14 @@ int main(int argc, char** argv) {
 	peer_https_pool.stopPolling();
 	
 	LogWrite(WORLD__DEBUG, 0, "World", "Shutting down zones...");
-	zone_list.ShutDownZones();
+	int32 hung_zones = zone_list.ShutDownZones();
+	if (hung_zones > 0) {
+		// a hung zone's threads still run and may hold the locks the rest of the teardown and the static
+		// destructors need: the other zones are saved, so leave now and let the supervisor restart the world
+		LogWrite(WORLD__ERROR, 0, "World", "Exiting without the full teardown: %u zone(s) are hung", hung_zones);
+		LogStop();
+		_exit(1);
+	}
 
 	LogWrite(WORLD__DEBUG, 0, "World", "Shutting down LUA interface...");
 	safe_delete(lua_interface);
