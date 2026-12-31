@@ -9798,6 +9798,58 @@ int EQ2Emu_lua_CureByType(lua_State* state) {
 	return 0;
 }
 
+// DispelByType(levels, det_type, [target], [caster]): dispels beneficial effects of det_type (CureByType numbering,
+// 2 = arcane) from each target hostile to the caster, highest level first, within a budget of levels. Returns the count.
+int EQ2Emu_lua_DispelByType(lua_State* state) {
+	if (!lua_interface)
+		return 0;
+
+	LuaSpell* spell = lua_interface->GetCurrentSpell(state);
+	sint32 dispel_levels = lua_interface->GetSInt32Value(state);
+	int8 det_type = lua_interface->GetInt8Value(state, 2);
+	Spawn* target = lua_interface->GetSpawn(state, 3); // optional
+	Spawn* caster = lua_interface->GetSpawn(state, 4); // optional
+	lua_interface->ResetFunctionStack(state);
+
+	if (spell && spell->resisted)
+		return 0;
+
+	if (!caster && spell)
+		caster = (Spawn*)spell->caster;
+	if (!caster || !caster->IsEntity() || dispel_levels <= 0) {
+		lua_interface->SetInt32Value(state, 0);
+		return 1;
+	}
+
+	string dispel_name = spell && spell->spell ? string(spell->spell->GetName()) : string("item");
+	vector<Entity*> targets;
+	if (target) {
+		if (!target->IsEntity()) {
+			lua_interface->LogError("%s: LUA DispelByType command error: target must be an entity", lua_interface->GetScriptName(state));
+			return 0;
+		}
+		if (!EffectResistedBy(spell, target))
+			targets.push_back((Entity*)target);
+	}
+	else if (spell && spell->zone) {
+		for (int32 id : spell->GetTargets()) {
+			Spawn* spawn = spell->zone->GetSpawnByID(id);
+			if (spawn && spawn->IsEntity())
+				targets.push_back((Entity*)spawn);
+		}
+	}
+
+	int32 removed = 0;
+	for (Entity* entity : targets) {
+		if (entity == caster || !((Entity*)caster)->AttackAllowed(entity))
+			continue;
+		removed += entity->DispelBeneficialByType(dispel_levels, det_type, dispel_name, (Entity*)caster);
+	}
+
+	lua_interface->SetInt32Value(state, removed);
+	return 1;
+}
+
 int EQ2Emu_lua_CureByControlEffect(lua_State* state) {
 	if (!lua_interface)
 		return 0;
