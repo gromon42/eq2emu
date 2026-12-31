@@ -208,6 +208,7 @@ enum RuleType {
 	AutoLockEncounter,
 	DisplayItemTiers,
 	LoreAndLegendAccept,
+	TrimMemoryOnZoneShutdown,
 
 	/* ZONE */
 	MinZoneLevelOverrideStatus,
