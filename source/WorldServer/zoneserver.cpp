@@ -6286,7 +6286,8 @@ int32 ZoneServer::CallGuardsForHelp(Player* yeller) {
 		bool answered = false;
 
 		for (NPC* mob : attackers) {
-			if (!mob->Alive() || !guard->AttackAllowed(mob))
+			// the guard's hate below is what lets it fight this mob under the NPC-vs-NPC rule
+			if (!mob->Alive() || !guard->AttackAllowed(mob, 0, false, false))
 				continue;
 
 			if (friendly && std::find(friendly->begin(), friendly->end(), mob->GetFactionID()) != friendly->end())

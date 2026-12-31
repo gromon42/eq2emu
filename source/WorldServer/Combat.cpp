@@ -31,6 +31,7 @@
 #include "Rules/Rules.h"
 #include "SpellProcess.h"
 #include "World.h"
+#include "Factions.h"
 #include <cmath>
 #include <algorithm>
 #include <math.h>
@@ -41,6 +42,7 @@ extern MasterSkillList master_skill_list;
 extern RuleManager rule_manager;
 extern LuaInterface* lua_interface;
 extern World world;
+extern MasterFactionList master_faction_list;
 
 #define PROC_CHAIN_MAX_DEPTH 8
 
@@ -93,7 +95,43 @@ bool Entity::RangeWeaponReady() {
 	return false;
 }
 
-bool Entity::AttackAllowed(Entity* target, float distance, bool range_attack) {
+static bool FactionListHas(vector<int32>* factions, int32 faction_id) {
+	return factions && std::find(factions->begin(), factions->end(), faction_id) != factions->end();
+}
+
+bool Entity::NPCMayHarm(Entity* target) {
+	if (!target || target == this)
+		return true;
+
+	if (!IsNPC() || !target->IsNPC() || IsBot() || target->IsBot())
+		return true;
+
+	Entity* my_owner = GetOwner();
+	Entity* target_owner = target->GetOwner();
+	if ((my_owner && (my_owner->IsPlayer() || my_owner->IsBot())) || (target_owner && (target_owner->IsPlayer() || target_owner->IsBot())))
+		return true;
+
+	// an NPC's own pet fights for its owner
+	Entity* me = (my_owner && my_owner->IsNPC()) ? my_owner : this;
+	Entity* them = (target_owner && target_owner->IsNPC()) ? target_owner : target;
+	if (me == them)
+		return false;
+
+	int32 my_faction = me->GetFactionID();
+	int32 their_faction = them->GetFactionID();
+	if (my_faction > 0 && their_faction > 0 &&
+		(FactionListHas(master_faction_list.GetHostileFactions(my_faction), their_faction) ||
+		 FactionListHas(master_faction_list.GetHostileFactions(their_faction), my_faction)))
+		return true;
+
+	::Brain* brain = ((NPC*)this)->Brain();
+	if (brain && (brain->GetHate(target) > 0 || (them != target && brain->GetHate(them) > 0)))
+		return true;
+
+	return false;
+}
+
+bool Entity::AttackAllowed(Entity* target, float distance, bool range_attack, bool npc_rule) {
 	Entity* attacker = this;
 	Client* client = 0;
 	if(!target || IsMezzedOrStunned()) {
@@ -129,6 +167,11 @@ bool Entity::AttackAllowed(Entity* target, float distance, bool range_attack) {
 		return false;
 	}
 	
+	if (npc_rule && !NPCMayHarm(target)) {
+		LogWrite(COMBAT__DEBUG, 3, "AttackAllowed", "Failed to attack: %s may not harm NPC %s (factions not hostile, no fight under way)", GetName(), target->GetName());
+		return false;
+	}
+
 	if(GetInfoStruct()->get_lockable_encounter() && rule_manager.GetZoneRule(GetZoneID(), R_Combat, LockedEncounterNoAttack)->GetBool()) {
 		if(IsNPC() && GetAttackable() == 0 && target->IsNPC()) {
 			return true;
@@ -609,6 +652,9 @@ bool Entity::SpellAttack(Spawn* victim, float distance, LuaSpell* luaspell, int8
 }
 
 bool Entity::ProcAttack(Spawn* victim, int8 damage_type, int32 low_damage, int32 high_damage, string name, string success_msg, string effect_msg) {
+	if (!victim || !victim->IsEntity() || !NPCMayHarm((Entity*)victim))
+		return false;
+
 	int8 hit_result = DetermineHit(victim, DAMAGE_PACKET_TYPE_SPELL_DAMAGE, damage_type, 0, true);
 
 	if (hit_result == DAMAGE_PACKET_RESULT_SUCCESSFUL) {
@@ -1239,6 +1285,10 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 	bool has_damaged = false;
 	
 	if(!victim || !victim->Alive() || victim->GetHP() == 0)
+		return false;
+
+	// an NPC's damage never lands on (nor aggroes) an NPC it may not fight
+	if(!ignore_attacker && !NPCMayHarm(victim))
 		return false;
 	
 	int8 hit_result = 0;
