@@ -8337,7 +8337,7 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 		bool isExistingLuaSpell = false;
 		MaintainedEffects* effect = nullptr;
 		Client* tmpCaster = nullptr;
-		if(caster_char_id == player->GetCharacterID() && (target_char_id == 0xFFFFFFFF || target_char_id == player->GetCharacterID()) && (effect = player->GetMaintainedSpell(spell_id, true)) != nullptr)
+		if(caster_char_id == player->GetCharacterID() && (target_char_id == 0xFFFFFFFF || target_char_id == player->GetCharacterID()) && (effect = (db_spell_type == DB_TYPE_SPELLEFFECTS ? player->GetMaintainedSpellForEffect(spell_id, slot_pos) : player->GetMaintainedSpell(spell_id, true))) != nullptr)
 		{
 			lua_interface->ReleaseUnusedSpell(lua_spell);
 			lua_spell = effect->spell;

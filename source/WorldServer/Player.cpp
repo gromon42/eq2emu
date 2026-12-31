@@ -3206,6 +3206,39 @@ MaintainedEffects* Player::GetMaintainedSpell(int32 id, bool on_char_load){
 	return ret;
 }
 
+MaintainedEffects* Player::GetMaintainedSpellForEffect(int32 id, int8 slot_pos){
+	MaintainedEffects* same_slot = nullptr;
+	MaintainedEffects* first_free = nullptr;
+	InfoStruct* info = GetInfoStruct();
+	GetMaintainedMutex()->readlock(__FUNCTION__, __LINE__);
+	MSpellEffects.readlock(__FUNCTION__, __LINE__);
+	for(int i = 0; i < NUM_MAINTAINED_EFFECTS; i++){
+		MaintainedEffects* effect = &info->maintained_effects[i];
+		if(effect->spell_id != id && effect->inherited_spell_id != id)
+			continue;
+
+		bool backs_an_effect = false;
+		for(int j = 0; j < 45; j++){
+			if(effect->spell && info->spell_effects[j].spell == effect->spell){
+				backs_an_effect = true;
+				break;
+			}
+		}
+		if(backs_an_effect)
+			continue;
+
+		if(effect->slot_pos == slot_pos){
+			same_slot = effect;
+			break;
+		}
+		if(!first_free)
+			first_free = effect;
+	}
+	MSpellEffects.releasereadlock(__FUNCTION__, __LINE__);
+	GetMaintainedMutex()->releasereadlock(__FUNCTION__, __LINE__);
+	return same_slot ? same_slot : first_free;
+}
+
 MaintainedEffects* Player::GetMaintainedSpellBySlot(int8 slot){
 	MaintainedEffects* ret = 0;
 	InfoStruct* info = GetInfoStruct();
