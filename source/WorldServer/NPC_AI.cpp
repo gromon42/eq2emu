@@ -321,6 +321,62 @@ bool Brain::AdjustHatePosition(int32 id, bool increase) {
 	return true;
 }
 
+bool Brain::ChangeHatePosition(int32 id, sint32 positions) {
+	if (positions == 0)
+		return false;
+
+	bool changed = false;
+	MHateList.writelock(__FUNCTION__, __LINE__);
+
+	auto it = m_hatelist.find(id);
+	if (it != m_hatelist.end()) {
+		bool move_down = positions > 0;
+		size_t steps = move_down ? (size_t)positions : (size_t)(-(sint64)positions);
+		if (steps > m_hatelist.size())
+			steps = m_hatelist.size();
+
+		std::vector<std::pair<int32, sint32>> sorted;
+		sorted.reserve(m_hatelist.size());
+		for (size_t step = 0; step < steps; step++) {
+			// highest hate first; on a tie the lower id first, as GetMostHated picks it
+			sorted.clear();
+			for (auto& kv : m_hatelist)
+				sorted.emplace_back(kv.first, kv.second);
+			std::sort(sorted.begin(), sorted.end(), [](const std::pair<int32, sint32>& a, const std::pair<int32, sint32>& b) {
+				return a.second != b.second ? a.second > b.second : a.first < b.first;
+			});
+
+			size_t idx = 0;
+			while (idx < sorted.size() && sorted[idx].first != id)
+				idx++;
+			if (idx >= sorted.size())
+				break;
+
+			sint32 new_hate = it->second;
+			if (move_down) {
+				if (idx + 1 >= sorted.size())
+					break; // already last
+				sint32 below = sorted[idx + 1].second;
+				new_hate = below > 1 ? below - 1 : 1;
+			}
+			else {
+				if (idx == 0)
+					break; // already first
+				sint32 above = sorted[idx - 1].second;
+				new_hate = above < 0x7FFFFFFF ? above + 1 : above;
+			}
+
+			if (new_hate == it->second)
+				break; // tied at the floor or ceiling: no further move possible
+			it->second = new_hate;
+			changed = true;
+		}
+	}
+
+	MHateList.releasewritelock(__FUNCTION__, __LINE__);
+	return changed;
+}
+
 void Brain::ClearHate(bool lockSpawnList) {
 	// Lock the hate list, we are altering the list so use a write lock
 	MHateList.writelock(__FUNCTION__, __LINE__);

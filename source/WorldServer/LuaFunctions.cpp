@@ -15116,6 +15116,31 @@ int EQ2Emu_lua_AdjustHatePosition(lua_State* state) {
 }
 
 
+// ChangeThreatPosition(entity, npc, positions): moves entity that many places down npc's hate list (negative = up).
+// Returns true if its hate changed. No threat packet is sent.
+int EQ2Emu_lua_ChangeThreatPosition(lua_State* state) {
+	if (!lua_interface)
+		return 0;
+
+	Spawn* entity = lua_interface->GetSpawn(state);
+	Spawn* npc = lua_interface->GetSpawn(state, 2);
+	sint32 positions = lua_interface->GetSInt32Value(state, 3);
+	LuaSpell* luaspell = lua_interface->GetCurrentSpell(state);
+	lua_interface->ResetFunctionStack(state);
+
+	if (!entity || !npc || !npc->IsNPC() || positions == 0)
+		return 0;
+	if (luaspell && (luaspell->resisted || EffectResistedBy(luaspell, npc)))
+		return 0;
+
+	::Brain* brain = ((NPC*)npc)->Brain();
+	if (!brain)
+		return 0;
+
+	lua_interface->SetBooleanValue(state, brain->ChangeHatePosition(entity->GetID(), positions));
+	return 1;
+}
+
 int EQ2Emu_lua_RemoveCharacterProperty(lua_State* state) {
 	Spawn* player = lua_interface->GetSpawn(state);
 	string propname = lua_interface->GetStringValue(state, 2);
