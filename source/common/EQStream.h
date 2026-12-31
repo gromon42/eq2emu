@@ -172,6 +172,7 @@ class EQStream {
 
 		uint8 active_users;	//how many things are actively using this
 		Mutex MInUse;
+		bool delete_deferred = false;	// closed, but the factory keeps it because a client still points at it
 
 #ifdef WRITE_PACKETS
 		FILE* write_packets = NULL;
@@ -343,6 +344,9 @@ class EQStream {
 		inline bool IsInUse() { bool flag; MInUse.lock(); flag=(active_users>0); MInUse.unlock(); return flag; }
 		inline void PutInUse() { MInUse.lock(); active_users++; MInUse.unlock(); }
 		inline void ReleaseFromUse() { MInUse.lock(); if(active_users > 0) active_users--; MInUse.unlock(); }
+		/// <summary>Set by the factory (main thread only) the first time it keeps this closed stream for a client.</summary>
+		inline bool IsDeleteDeferred() { return delete_deferred; }
+		inline void SetDeleteDeferred() { delete_deferred = true; }
 
 		static SeqOrder CompareSequence(uint16 expected_seq, uint16 seq);
 

@@ -339,7 +339,11 @@ public:
 	
 	Player* GetPlayer() { return player; }
 	EQStream* getConnection() { return eqs; }
-	void	setConnection(EQStream* ieqs) { eqs = ieqs; }
+	/// <summary>Points this client at ieqs (or at nothing), and keeps the stream registry in step: the stream
+	/// factory never deletes a stream that a client still points at.</summary>
+	void	setConnection(EQStream* ieqs);
+	/// <summary>True while any client still points at stream, so the factory must not delete it yet.</summary>
+	static bool IsStreamHeld(EQStream* stream);
 
 	inline int32		GetIP() { return ip; }
 	inline int16		GetPort() { return port; }
