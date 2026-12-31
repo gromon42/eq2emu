@@ -5597,7 +5597,7 @@ bool Player::SendQuestStepUpdate(int32 quest_id, int32 quest_step_id, bool displ
 	
 	MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);
 	
-	if(turnedIn && GetClient()) //update the journal so the old quest isn't the one displayed in the client's quest helper
+	if(GetClient() && (turnedIn || GetClient()->HelperFollowsJournal(quest_id))) //update the journal so the old quest isn't the one displayed in the client's quest helper
 		GetClient()->SendQuestJournal();
 
 	return true;
