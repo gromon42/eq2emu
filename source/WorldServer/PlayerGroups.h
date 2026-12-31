@@ -25,6 +25,7 @@ along with EQ2Emulator.  If not, see <http://www.gnu.org/licenses/>.
 #include <map>
 #include <mutex>
 #include <shared_mutex>
+#include <atomic>
 #include "Spells.h"
 
 #include "../common/types.h"
@@ -259,7 +260,38 @@ public:
 	bool IdentifyMemberInGroupOrRaid(ZoneChangeDetails* details, Client* client, int32 zoneID, int32 instanceID = 0);
 	void ClearGroupRaidLooterFlag(int32 groupID);
 	void EstablishRaidLevelRange(Client* client, int32* min_level, int32* max_level, int32* avg_level, int32* first_level);
+
+	/// <summary>At world start: reads the groups saved in character_group_saved (players grouped when the world last
+	/// stopped or crashed) into the pending list, after dropping rows not seen within R_World GroupRestoreHours
+	/// (RefreshSavedGroups) and groups left with fewer than two players, and raises the group id counter to the
+	/// highest saved id so a new group never takes one of them. Leaves the feature off when the table cannot be read.</summary>
+	void LoadSavedGroups();
+
+	/// <summary>At login, for a player not in a group in memory: puts the player back in the group saved for its
+	/// character, creating the group under its saved id for the first member back. Pending rows expire
+	/// R_World GroupRestoreHours after the world started.</summary>
+	/// <returns>The group id the player is now in, 0 when nothing was restored</returns>
+	int32 RestoreSavedGroup(Client* client);
+
+	/// <summary>Marks the saved rows of every player online in a group as seen now. LoadSavedGroups keeps only rows
+	/// seen within R_World GroupRestoreHours, so a row left behind by a player who has not been back is dropped.</summary>
+	void RefreshSavedGroups();
 private:
+	struct SavedGroupMember {
+		int32 group_id;
+		bool is_leader;
+	};
+
+	void SaveGroupMemberRow(int32 group_id, Entity* member, bool is_leader);
+	void DeleteGroupMemberRow(int32 char_id);
+	void DeleteGroupRows(int32 group_id);
+	void SaveGroupLeaderRow(int32 group_id, Entity* leader);
+
+	std::map<int32, SavedGroupMember>	m_savedGroups;			// char_id -> saved group, waiting for that character's login
+	std::mutex							MSavedGroups;			// Mutex for m_savedGroups and m_savedGroupsLoadedAt
+	int32								m_savedGroupsLoadedAt = 0;	// unix time LoadSavedGroups ran
+	std::atomic<bool>					m_savedGroupsReady{ false };	// LoadSavedGroups read the table and the rule is on
+
 	int32								m_nextGroupID;			// Used to generate a new unique id for new groups
 
 	map<int32, PlayerGroup*>			m_groups;				// int32 is the group id, PlayerGroup* is a pointer to the actual group

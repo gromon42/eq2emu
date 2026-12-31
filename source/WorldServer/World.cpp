@@ -108,7 +108,7 @@ extern HTTPSClientPool peer_https_pool;
 
 namespace fs = std::filesystem;
 
-World::World() : save_time_timer(300000), time_tick_timer(3000), vitality_timer(3600000), player_stats_timer(60000), server_stats_timer(60000), /*remove_grouped_player(30000),*/ guilds_timer(60000), lotto_players_timer(500), watchdog_timer(10000) {
+World::World() : save_time_timer(300000), time_tick_timer(3000), vitality_timer(3600000), player_stats_timer(60000), server_stats_timer(60000), /*remove_grouped_player(30000),*/ guilds_timer(60000), saved_groups_timer(300000), lotto_players_timer(500), watchdog_timer(10000) {
 	save_time_timer.Start();
 	time_tick_timer.Start();
 	vitality_timer.Start();
@@ -116,6 +116,7 @@ World::World() : save_time_timer(300000), time_tick_timer(3000), vitality_timer(
 	server_stats_timer.Start();
 	//remove_grouped_player.Start();
 	guilds_timer.Start();
+	saved_groups_timer.Start();
 	lotto_players_timer.Start();
 	watchdog_timer.Start();
 	xp_rate = -1;
@@ -243,6 +244,8 @@ void World::init(std::string web_ipaddr, int16 web_port, std::string cert_file, 
 	LogWrite(RULESYS__DEBUG, 1, "Rules", "-Loading Rule Sets...");
 	database.LoadRuleSets();
 	LogWrite(RULESYS__DEBUG, 1, "Rules", "-Load Rule Sets complete!");
+
+	GetGroupManager()->LoadSavedGroups();
 
 	LoadItemBlueStats();
 	//PopulateTOVStatMap();
@@ -390,6 +393,8 @@ void World::Process(){
 		GetGroupManager()->UpdateGroupBuffs();
 	if (guilds_timer.Check())
 		SaveGuilds();
+	if (saved_groups_timer.Check())
+		GetGroupManager()->RefreshSavedGroups();
 	if (lotto_players_timer.Check())
 		CheckLottoPlayers();
 	if(watchdog_timer.Check())

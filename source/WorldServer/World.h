@@ -806,6 +806,7 @@ private:
 	Timer server_stats_timer;
 	//Timer remove_grouped_player;
 	Timer guilds_timer;
+	Timer saved_groups_timer;
 	Timer lotto_players_timer;
 	Timer group_buff_updates;
 

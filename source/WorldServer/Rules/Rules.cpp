@@ -364,6 +364,7 @@ void RuleManager::Init()
 	RULE_INIT(R_World, DisplayItemTiers, "1");						// Display item tiers when set to 1, otherwise do not
 	RULE_INIT(R_World, LoreAndLegendAccept, "0"); 					// default: 0 - L&L quests accepted only through starter books. 1 - L&L quests can be started by examining bodyparts.
 	RULE_INIT(R_World, TrimMemoryOnZoneShutdown, "1");				// 1 returns freed heap memory to the OS (malloc_trim) after each zone shutdown, 0 disables
+	RULE_INIT(R_World, GroupRestoreHours, "6");					// players grouped when the world stopped or crashed are put back in their group at login within this many hours of the world start (0 disables)
 
 	//INSERT INTO `ruleset_details`(`id`, `ruleset_id`, `rule_category`, `rule_type`, `rule_value`, `description`) VALUES (NULL, '1', 'R_World', '', '', '')
 

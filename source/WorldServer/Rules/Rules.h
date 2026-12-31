@@ -209,6 +209,7 @@ enum RuleType {
 	DisplayItemTiers,
 	LoreAndLegendAccept,
 	TrimMemoryOnZoneShutdown,
+	GroupRestoreHours,
 
 	/* ZONE */
 	MinZoneLevelOverrideStatus,
