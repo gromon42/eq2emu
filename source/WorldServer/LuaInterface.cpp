@@ -1644,6 +1644,7 @@ void LuaInterface::RegisterFunctions(lua_State* state) {
 	lua_register(state, "RemoveThreatTransfer", EQ2Emu_lua_RemoveThreatTransfer);
 	lua_register(state, "CureByType", EQ2Emu_lua_CureByType);
 	lua_register(state, "CureByControlEffect", EQ2Emu_lua_CureByControlEffect);
+	lua_register(state, "DispelByType", EQ2Emu_lua_DispelByType);
 	lua_register(state, "AddSpawnSpellBonus", EQ2Emu_lua_AddSpawnSpellBonus);
 	lua_register(state, "RemoveSpawnSpellBonus", EQ2Emu_lua_RemoveSpawnSpellBonus);
 	lua_register(state, "CancelSpell", EQ2Emu_lua_CancelSpell);
