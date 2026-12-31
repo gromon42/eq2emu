@@ -3367,6 +3367,15 @@ int EQ2Emu_lua_GetCurrentPower(lua_State* state) {
 	}
 	return 0;
 }
+// GetLastPowerSpent(spawn): power the entity paid for its last spell cast (0 if none or not an entity)
+int EQ2Emu_lua_GetLastPowerSpent(lua_State* state) {
+	if (!lua_interface)
+		return 0;
+	Spawn* spawn = lua_interface->GetSpawn(state);
+	lua_interface->ResetFunctionStack(state);
+	lua_interface->SetInt32Value(state, (spawn && spawn->IsEntity()) ? ((Entity*)spawn)->GetLastPowerSpent() : 0);
+	return 1;
+}
 int EQ2Emu_lua_GetMaxPower(lua_State* state) {
 	if (!lua_interface)
 		return 0;

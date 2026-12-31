@@ -1278,6 +1278,7 @@ void LuaInterface::RegisterFunctions(lua_State* state) {
 	lua_register(state, "GetMaxPowerBase", EQ2Emu_lua_GetMaxPowerBase);
 	lua_register(state, "GetName", EQ2Emu_lua_GetName);
 	lua_register(state, "GetPower", EQ2Emu_lua_GetCurrentPower);
+	lua_register(state, "GetLastPowerSpent", EQ2Emu_lua_GetLastPowerSpent);
 	lua_register(state, "GetCurrentPower", EQ2Emu_lua_GetCurrentPower);
 	lua_register(state, "GetX", EQ2Emu_lua_GetX);
 	lua_register(state, "GetY", EQ2Emu_lua_GetY);
