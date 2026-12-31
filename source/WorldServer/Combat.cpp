@@ -47,6 +47,7 @@ extern MasterFactionList master_faction_list;
 extern MasterRaceTypeList race_types_list;
 
 #define PROC_CHAIN_MAX_DEPTH 8
+#define PROC_SCRIPT_LOCK_WAIT_MS 1000
 
 // Reads up to count comma separated numbers from a rule string into out; returns how many were read
 static int8 ParseRuleFloatList(const char* list, float* out, int8 count) {
@@ -2200,11 +2201,17 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 		return false;
 	}
 	
+	// a proc never waits long on a script the zone's other thread is running: both threads waiting on each
+	// other's spell would hang the zone, so after PROC_SCRIPT_LOCK_WAIT_MS this proc is dropped instead
+	SpellScriptLock script_lock(item_proc ? nullptr : proc->spell, PROC_SCRIPT_LOCK_WAIT_MS);
+	if (!item_proc && proc->spell && !script_lock.Locked()) {
+		LogWrite(COMBAT__ERROR, 0, "Proc", "Dropped proc type %u of spell %u on %s: its script stayed busy on another thread for %u ms",
+				type, proc->spell->spell ? proc->spell->spell->GetSpellID() : 0, GetName(), PROC_SCRIPT_LOCK_WAIT_MS);
+		return false;
+	}
+
 	if(item_proc) {
 		mutex = lua_interface->GetItemScriptMutex(proc->item->GetItemScript());
-	}
-	else if(proc->spell) {
-		proc->spell->MScriptMutex.writelock(__FUNCTION__, __LINE__);
 	}
 	
 	if(mutex)
@@ -2295,9 +2302,6 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 				mutex->releasereadlock(__FUNCTION__, __LINE__);
 			if(item_proc)
 				lua_interface->UseItemScript(proc->item->GetItemScript(), state, false);
-			else if(proc->spell) {
-				proc->spell->MScriptMutex.releasewritelock(__FUNCTION__, __LINE__);
-			}
 			return false;
 		}
 	}
@@ -2309,9 +2313,6 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 		mutex->releasereadlock(__FUNCTION__);
 	if(item_proc)
 		lua_interface->UseItemScript(proc->item->GetItemScript(), state, false);
-	else if(proc->spell) {
-		proc->spell->MScriptMutex.releasewritelock(__FUNCTION__, __LINE__);
-	}
 	return true;
 }
 
@@ -2385,32 +2386,26 @@ void Entity::CheckProcs(int8 type, Spawn* target) {
 	MProcList.releasereadlock(__FUNCTION__, __LINE__);
 
 
-	// Procs can chain (a damage shield hits back, which fires the attacker's own "when hit" proc).
-	// CastProc write-locks the spell's script mutex, which is not recursive: a chain that comes back
-	// to a spell already running on this thread would deadlock the zone. Skip such procs and cap the
-	// chain depth so two entities can never ping-pong procs forever.
-	static thread_local LuaSpell* procs_running[PROC_CHAIN_MAX_DEPTH];
-	static thread_local int8 procs_running_count = 0;
+	// Procs can chain (a damage shield hits back, which fires the attacker's own "when hit" proc), and a
+	// spell's own script can fire its own proc (Greater Smite gives its target a "when damaged" proc, then
+	// damages it). CastProc write-locks the spell's script mutex, which is not recursive: a proc whose spell
+	// is already running on this thread (its cast/tick in ProcessSpell, or a proc further up the chain) would
+	// deadlock the zone. Skip such procs and cap the chain depth so two entities can never ping-pong procs forever.
+	static thread_local int8 proc_chain_depth = 0;
 
 	vector<Proc*>::iterator proc_itr;
 	for (proc_itr = tmpList.begin(); proc_itr != tmpList.end();) {
 		Proc* tmpProc = *proc_itr;
 
-		bool already_running = false;
-		for (int8 i = 0; i < procs_running_count; i++) {
-			if (tmpProc->spell && procs_running[i] == tmpProc->spell) {
-				already_running = true;
-				break;
-			}
-		}
-
-		if (!already_running && procs_running_count < PROC_CHAIN_MAX_DEPTH) {
-			procs_running[procs_running_count++] = tmpProc->spell;
+		bool already_running = SpellScriptLock::RunningOnThisThread(tmpProc->spell);
+		if (!already_running && proc_chain_depth < PROC_CHAIN_MAX_DEPTH) {
+			proc_chain_depth++;
 			CastProc(tmpProc, type, target);
-			procs_running_count--;
+			proc_chain_depth--;
 		}
 		else {
-			LogWrite(COMBAT__DEBUG, 0, "Proc", "Skipped a chained proc (type %u) on %s: spell already running or chain too deep", type, GetName());
+			LogWrite(COMBAT__DEBUG, 0, "Proc", "Skipped a proc (type %u) on %s: %s", type, GetName(),
+					already_running ? "its spell's script is already running on this thread" : "proc chain too deep");
 		}
 
 		proc_itr++;

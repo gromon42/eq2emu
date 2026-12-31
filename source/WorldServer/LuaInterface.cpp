@@ -19,6 +19,7 @@
 */
 
 #include "LuaInterface.h"
+#include <algorithm>
 #include <set>
 #include <fstream>
 #include <sstream>
@@ -185,6 +186,45 @@ const std::unordered_map<std::string, std::function<void(Spell*, const std::stri
     { "type_group_spell_id", [](Spell* spell, const std::string& val) { spell->GetSpellData()->type_group_spell_id = static_cast<sint32>(std::stoi(val)); } },
     { "can_fizzle", [](Spell* spell, const std::string& val) { spell->GetSpellData()->can_fizzle = (val == "1" || val == "true"); } },
 };
+
+SpellScriptLock::SpellScriptLock(LuaSpell* spell, int32 wait_ms) : spell(spell), locked(false) {
+	if (!spell)
+		return;
+
+	if (wait_ms == 0) {
+		spell->MScriptMutex.writelock(__FUNCTION__, __LINE__);
+		locked = true;
+	}
+	else {
+		int32 started = Timer::GetCurrentTime2();
+		while (!(locked = spell->MScriptMutex.trywritelock(__FUNCTION__))) {
+			if (Timer::GetCurrentTime2() - started >= wait_ms)
+				break;
+			Sleep(1);
+		}
+	}
+
+	if (locked)
+		running.push_back(spell);
+}
+
+SpellScriptLock::~SpellScriptLock() {
+	if (!locked)
+		return;
+
+	// scopes nest, so this spell is normally the last one recorded
+	std::vector<LuaSpell*>::reverse_iterator itr = std::find(running.rbegin(), running.rend(), spell);
+	if (itr != running.rend())
+		running.erase(std::next(itr).base());
+	spell->MScriptMutex.releasewritelock(__FUNCTION__, __LINE__);
+}
+
+bool SpellScriptLock::RunningOnThisThread(LuaSpell* spell) {
+	if (!spell)
+		return false;
+
+	return std::find(running.begin(), running.end(), spell) != running.end();
+}
 
 LuaInterface::LuaInterface() {
 	shutting_down = false;
