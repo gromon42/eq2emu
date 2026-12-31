@@ -3780,6 +3780,22 @@ void Client::HandleQuickbarUpdateRequest(EQApplicationPacket* app) {
 
 }
 
+// true when the equipped primary or secondary weapon scales its damage with this skill (Entity::GetWeaponDamage)
+static bool EquippedWeaponUsesSkill(Player* player, int32 skill_id) {
+	if (!player)
+		return false;
+	EquipmentItemList* equipment = player->GetEquipmentList();
+	if (!equipment)
+		return false;
+	const int8 slots[] = { EQ2_PRIMARY_SLOT, EQ2_SECONDARY_SLOT };
+	for (int8 slot : slots) {
+		Item* item = equipment->GetItem(slot);
+		if (item && item->details.item_id > 0 && item->IsWeapon() && item->generic_info.skill_req2 == skill_id)
+			return true;
+	}
+	return false;
+}
+
 bool Client::Process(bool zone_process) {
 
 	bool ret = true;
@@ -4056,13 +4072,22 @@ bool Client::Process(bool zone_process) {
 		vector<Skill*>* skills = player->GetSkills()->GetSkillUpdates();
 		if (skills) {
 			Skill* skill = 0;
+			bool weapon_skill_changed = false;
 			vector<Skill*>::iterator itr;
 			for (itr = skills->begin(); itr != skills->end(); itr++) {
 				skill = *itr;
 				SkillChanged(skill, skill->previous_val, skill->current_val);
+				if (!weapon_skill_changed && skill->previous_val != skill->current_val && EquippedWeaponUsesSkill(GetPlayer(), skill->skill_id))
+					weapon_skill_changed = true;
 			}
 			EQ2Packet* app = GetPlayer()->skill_list.GetSkillPacket(GetVersion());
 			if (app) QueuePacket(app);
+			// weapon damage moves from base to mastery with the weapon's skill: recompute it and let the
+			// zone send one character sheet, the way equipping does
+			if (weapon_skill_changed) {
+				GetPlayer()->UpdateWeapons();
+				GetPlayer()->SetCharSheetChanged(true);
+			}
 			safe_delete(skills);
 		}
 	}
