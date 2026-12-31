@@ -808,6 +808,7 @@ private:
 	bool	should_target;
 	Spawn* combine_spawn;
 	int8	num_active_failures;
+	int32	packet_backlog_since; // when this client's packet queue last started to outlast the per-tick cap (0 = drained)
 	int32	next_conversation_id;
 	map<int32, int32> conversation_spawns;
 	map<int32, Item*> conversation_items;
