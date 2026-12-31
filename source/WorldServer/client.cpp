@@ -96,6 +96,10 @@
 #include "VisualStates.h"
 #include "Broker/BrokerManager.h"
 
+#define CLIENT_PACKETS_PER_TICK 200
+#define CLIENT_PACKET_TIME_BUDGET_MS 100
+#define CLIENT_PACKET_BACKLOG_DISCONNECT_MS 30000
+
 extern WorldDatabase database;
 extern const char* ZONE_NAME;
 extern LoginServer loginserver;
@@ -182,6 +186,7 @@ Client::Client(EQStream* ieqs) : underworld_cooldown_timer(5000), zone_enter_tim
 	new_client_login = NewLoginState::LOGIN_NONE;
 	UpdateWindowTitle(0);
 	num_active_failures = 0;
+	packet_backlog_since = 0;
 	player = new Player();
 	player->SetClient(this);
 	combine_spawn = 0;
@@ -3915,12 +3920,45 @@ bool Client::Process(bool zone_process) {
 		}
 		return true;
 	}
+	// A client that sends faster than the zone handles its packets would keep the zone thread in this loop forever
+	// (the watchdog then calls the zone hung). Handle at most CLIENT_PACKETS_PER_TICK packets or
+	// CLIENT_PACKET_TIME_BUDGET_MS per call; the rest stay queued, in order (PopPacket takes the oldest), for the next
+	// zone tick. A queue that never drains for CLIENT_PACKET_BACKLOG_DISCONNECT_MS drops the connection (linkdead,
+	// as a lost connection), which frees the queue, so a flooding client can't grow memory without bound.
+	int32 packets_handled = 0;
+	int32 packets_started = Timer::GetCurrentTime2();
+	bool packets_capped = false;
 	while (ret && eqs && (app = eqs->PopPacket())) {
 		ret = HandlePacket(app);
 
 		LogWrite(CCLIENT__DEBUG, 5, "Client", "Func: %s, Line: %i, Opcode: '%s'", __FUNCTION__, __LINE__, app->GetOpcodeName());
 
 		delete app;
+
+		packets_handled++;
+		if (packets_handled >= CLIENT_PACKETS_PER_TICK || Timer::GetCurrentTime2() - packets_started >= CLIENT_PACKET_TIME_BUDGET_MS) {
+			// one line per zone thread every 10 s at most: a flooding client would otherwise log every tick
+			static thread_local int32 last_cap_logged = 0;
+			int32 now = Timer::GetCurrentTime2();
+			if (last_cap_logged == 0 || now - last_cap_logged >= 10000) {
+				last_cap_logged = now;
+				LogWrite(CCLIENT__WARNING, 0, "Client", "%s: %u packets handled in %u ms this tick, the rest wait for the next tick",
+						GetPlayer() ? GetPlayer()->GetName() : "?", packets_handled, now - packets_started);
+			}
+			packets_capped = true;
+			break;
+		}
+	}
+
+	if (!packets_capped)
+		packet_backlog_since = 0;
+	else if (packet_backlog_since == 0)
+		packet_backlog_since = Timer::GetCurrentTime2();
+	else if (Timer::GetCurrentTime2() - packet_backlog_since >= CLIENT_PACKET_BACKLOG_DISCONNECT_MS) {
+		LogWrite(CCLIENT__ERROR, 0, "Client", "%s: packet queue not drained for %u ms, dropping the connection",
+				GetPlayer() ? GetPlayer()->GetName() : "?", Timer::GetCurrentTime2() - packet_backlog_since);
+		packet_backlog_since = 0;
+		ret = false;
 	}
 
 	if (GetCurrentZone() && !GetCurrentZone()->IsLoading() && GetCurrentZone()->GetSpawnByID(GetPlayer()->GetID()) && should_load_spells) {
