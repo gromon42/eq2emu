@@ -8332,6 +8332,13 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			lua_interface->ReleaseUnusedSpell(lua_spell);
 			continue;
 		}
+
+		// a maintained spell kept on an NPC (target_char_id 0) can't follow the player across a zone or camp; recast at
+		// login with no target, it would land on the player (custom spells as well as plain ones)
+		if(db_spell_type == DB_TYPE_MAINTAINEDEFFECTS && !target_char_id) {
+			lua_interface->ReleaseUnusedSpell(lua_spell);
+			continue;
+		}
 		
 		bool isMaintained = false;
 		bool isExistingLuaSpell = false;
