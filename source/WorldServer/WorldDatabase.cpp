@@ -8599,6 +8599,9 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 			else if((tmpClient = zone_list.GetClientByCharID(target_char_id)) != nullptr && tmpClient->GetPlayer())
 				targetID = tmpClient->GetPlayer()->GetID();
 			
+			// a free cast (LuaSpell::free_cast) was saved with no concentration used: it stays free after the zone or camp
+			if(conc_used == 0 && lua_spell->spell->GetSpellData()->req_concentration > 0)
+				lua_spell->free_cast = true;
 			info->maintained_effects[effect_slot].conc_used = conc_used;
 			strncpy(info->maintained_effects[effect_slot].name, spell_name, 60);
 			info->maintained_effects[effect_slot].slot_pos = slot_pos;
@@ -8677,8 +8680,9 @@ void WorldDatabase::LoadCharacterSpellEffects(int32 char_id, Client* client, int
 
 		if ( db_spell_type == DB_TYPE_MAINTAINEDEFFECTS )
 		{
-			// restore concentration on zoning/reloading characters maintained effects
-			spellProcess->AddConcentration(lua_spell);
+			// restore concentration on zoning/reloading characters maintained effects (none for a free cast)
+			if(!lua_spell->free_cast)
+				spellProcess->AddConcentration(lua_spell);
 			if (num_triggers > 0)
 				ClientPacketFunctions::SendMaintainedExamineUpdate(client, slot_pos, num_triggers, 0);
 			if (damage_remaining > 0)

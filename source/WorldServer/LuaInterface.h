@@ -89,6 +89,48 @@ extern const std::unordered_map<std::string, std::function<void(Spell*, const st
 extern const std::unordered_map<std::string, std::pair<SpellFieldType, SpellFieldGetter>> SpellDataFieldAccessors;
 extern std::unordered_map<std::string, std::function<void(Spell*, const std::string&)>> SpellDataFieldSetters;
 
+// Marks a Lua call whose casts cost the caster nothing: proc()/proc_ext() in Entity::CastProc (spell and item
+// procs) and every item script entry (LuaInterface::CallItemScript). CastSpell/CastCustomSpell made from that
+// lua_State while the guard lives are free casts (LuaSpell::free_cast). A proc's casts also take the script_cast
+// path (no queue, fizzle, cast bar or lock); an item script's casts (an item click) keep the normal cast bar.
+// The marker is thread_local: a Lua cast runs ProcessSpell synchronously on the thread that called the script, and
+// each zone runs on its own thread, so another thread never sees it. It names the one lua_State being called, so a
+// spawn, quest or zone script run nested inside the call (a proc that kills its target) is not marked; a nested guard
+// saves the outer marker and puts it back when it ends, on every return path.
+class LuaFreeCastCall {
+public:
+	enum Kind { PROC, ITEM_SCRIPT };
+	LuaFreeCastCall(lua_State* state, Kind kind) : previous(current), previous_kind(current_kind) { current = state; current_kind = kind; }
+	~LuaFreeCastCall() { current = previous; current_kind = previous_kind; }
+	LuaFreeCastCall(const LuaFreeCastCall&) = delete;
+	LuaFreeCastCall& operator=(const LuaFreeCastCall&) = delete;
+
+	/// <summary>True when the script running on this lua_State was called as a proc or an item script</summary>
+	static bool InCall(lua_State* state) { return state != nullptr && state == current; }
+	/// <summary>True when the script running on this lua_State was called as a proc</summary>
+	static bool InProcCall(lua_State* state) { return InCall(state) && current_kind == PROC; }
+
+	// Set by the Lua cast functions around their ProcessSpell call: that cast is free even when it keeps the cast bar
+	class PendingFreeCast {
+	public:
+		explicit PendingFreeCast(bool is_free) : previous_pending(pending) { pending = is_free; }
+		~PendingFreeCast() { pending = previous_pending; }
+		PendingFreeCast(const PendingFreeCast&) = delete;
+		PendingFreeCast& operator=(const PendingFreeCast&) = delete;
+	private:
+		bool previous_pending;
+	};
+	/// <summary>True while a Lua cast function marked the ProcessSpell call it is making as free</summary>
+	static bool FreeCastPending() { return pending; }
+
+private:
+	lua_State* previous;
+	Kind previous_kind;
+	static inline thread_local lua_State* current = nullptr;
+	static inline thread_local Kind current_kind = PROC;
+	static inline thread_local bool pending = false;
+};
+
 struct LuaSpell{
 	Entity*			caster;
 	int32			initial_caster_char_id;
@@ -139,6 +181,9 @@ struct LuaSpell{
 	// cast by a spell script with a player as caster (FrozenManacles.lua remove() casting Ensnare): a side effect
 	// of that spell, so it goes off at once and leaves the player's own cast, queue, hotbar and recasts alone
 	bool			script_cast;
+	// cast from Lua by a spell script, a proc (Entity::CastProc) or an item script (LuaFreeCastCall), for any caster:
+	// the caster pays no power, hp, savagery, dissonance or concentration, and the cast cannot fizzle
+	bool			free_cast = false;
 	// set by SpellProcess::DeleteActiveSpell, which frees the spell 10 s later: from then on it must not go back into
 	// the active spell list or onto anyone's effects (a cast() that kills its own caster deletes the spell mid-cast)
 	std::atomic<bool> deleted{false};

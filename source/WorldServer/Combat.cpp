@@ -2279,8 +2279,17 @@ bool Entity::CastProc(Proc* proc, int8 type, Spawn* target) {
 			}
 		}
 
-		if (lua_pcall(state, num_args, 0, 0) != 0) {
-			LogWrite(COMBAT__ERROR, 0, "Proc", "Unable to call the proc function for spell %i tier %i", proc->spell->spell->GetSpellID(), proc->spell->spell->GetSpellTier());
+		int call_result = 0;
+		{
+			// what the proc casts costs the caster nothing; the guard ends with this block
+			LuaFreeCastCall free_cast_call(state, LuaFreeCastCall::PROC);
+			call_result = lua_pcall(state, num_args, 0, 0);
+		}
+
+		if (call_result != 0) {
+			LogWrite(COMBAT__ERROR, 0, "Proc", "Unable to call the proc function for spell %i tier %i, item script %s",
+					(proc->spell != nullptr) ? (int)proc->spell->spell->GetSpellID() : -1, (proc->spell != nullptr) ? (int)proc->spell->spell->GetSpellTier() : -1,
+					(proc->item != nullptr) ? proc->item->GetItemScript() : "NO_ITEM");
 			lua_pop(state, 1);
 			if(mutex)
 				mutex->releasereadlock(__FUNCTION__, __LINE__);

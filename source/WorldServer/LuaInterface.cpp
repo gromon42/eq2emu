@@ -907,6 +907,9 @@ void LuaInterface::RemoveSpawnScript(const char* name) {
 bool LuaInterface::CallItemScript(lua_State* state, int8 num_parameters, std::string* returnValue) {
 	if(shutting_down)
 		return false;
+	// an item click or any other item script entry: what it casts costs the wearer nothing (the item's recast limits it),
+	// with the normal cast bar
+	LuaFreeCastCall free_cast_call(state, LuaFreeCastCall::ITEM_SCRIPT);
 	if(!state || lua_pcall(state, num_parameters, 1, 0) != 0){
 		if (state){
 			const char* err = lua_tostring(state, -1);
@@ -934,6 +937,9 @@ bool LuaInterface::CallItemScript(lua_State* state, int8 num_parameters, std::st
 bool LuaInterface::CallItemScript(lua_State* state, int8 num_parameters, sint64* returnValue) {
 	if(shutting_down)
 		return false;
+	// an item click or any other item script entry: what it casts costs the wearer nothing (the item's recast limits it),
+	// with the normal cast bar
+	LuaFreeCastCall free_cast_call(state, LuaFreeCastCall::ITEM_SCRIPT);
 	if(!state || lua_pcall(state, num_parameters, 1, 0) != 0){
 		if (state){
 			const char* err = lua_tostring(state, -1);
@@ -2449,6 +2455,7 @@ LuaSpell* LuaInterface::LoadSpellScript(const char* name)  {
 		spell->initial_caster_level = 0;
 		spell->is_loaded_recast = false;
 		spell->script_cast = false;
+		spell->free_cast = false;
 		
 		MSpells.lock();
 		current_spells[spell->state] = spell;
@@ -2803,6 +2810,7 @@ LuaSpell* LuaInterface::CreateSpellScript(const char* name, lua_State* existStat
 	new_spell->initial_caster_level = 0;
 	new_spell->is_loaded_recast = false;
 	new_spell->script_cast = false;
+	new_spell->free_cast = false;
 	
 	current_spells[new_spell->state] = new_spell;
 	return new_spell;
