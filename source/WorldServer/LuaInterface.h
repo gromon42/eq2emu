@@ -541,6 +541,11 @@ public:
 	void			ReleaseUnusedSpell(LuaSpell*& spell);
 	// true when the spell script's text calls SpellDamage or SpellDamageExt; read once per script
 	bool			SpellScriptDealsDamage(const std::string& file_name);
+	// true when the spawn script, or a file it loads with require or dofile (followed recursively), contains
+	// quest_id as a whole-number token anywhere in its text: in a call, a local constant, a table or a comment.
+	// Digits inside names, hex or decimal numbers don't count. A script file that can't be read mentions nothing.
+	// The numbers of each readable script are cached per path until DestroySpawnScripts (spawn script reload).
+	bool			SpawnScriptMentionsQuest(const std::string& script_path, int32 quest_id);
 	bool			CallSpellProcess(LuaSpell* spell, int8 num_parameters, std::string functionCalled);
 	LuaSpell*		GetSpell(const char* name, bool use = true);
 	void			UseItemScript(const char* name, lua_State* state, bool val);
@@ -652,6 +657,9 @@ private:
 	vector<lua_State*> retired_spell_states;
 	std::map<std::string, bool> spell_scripts_dealing_damage;
 	std::mutex MSpellDamageScripts;
+	void			CollectScriptNumbers(const std::string& path, std::set<int32>& numbers, std::set<std::string>& visited, int8 depth);
+	std::map<std::string, std::set<int32> > spawn_script_numbers;
+	std::mutex MSpawnScriptNumbers;
 
 	map<int32, LuaSpell*> custom_spells;
 	std::deque<int32> custom_free_spell_ids;
