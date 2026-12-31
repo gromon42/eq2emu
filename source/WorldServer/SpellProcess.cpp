@@ -47,6 +47,29 @@ extern World world;
 extern RuleManager rule_manager;
 extern Races races;
 
+// True when target (or the owner of a target pet) is in the caster's group or in another group of the caster's raid.
+// Takes the group manager's read lock: never call it while holding GroupLock.
+static bool IsInCasterGroupOrRaid(Spawn* caster, Spawn* target) {
+	if (!caster || !target || !caster->IsEntity() || !target->IsEntity())
+		return false;
+
+	Entity* member = (Entity*)target;
+	if (member->IsPet() && member->GetOwner())
+		member = member->GetOwner();
+
+	GroupMemberInfo* caster_gmi = ((Entity*)caster)->GetGroupMemberInfo();
+	GroupMemberInfo* target_gmi = member->GetGroupMemberInfo();
+	if (!caster_gmi || !target_gmi)
+		return false;
+
+	int32 caster_group_id = caster_gmi->group_id;
+	int32 target_group_id = target_gmi->group_id;
+	if (caster_group_id == target_group_id)
+		return true;
+
+	return world.GetGroupManager()->IsInRaidGroup(caster_group_id, target_group_id);
+}
+
 SpellProcess::SpellProcess(){
 	last_checked_time = 0;
 	MRemoveTargetList.SetName("SpellProcess::MRemoveTargetList");
@@ -1455,8 +1478,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		
 			if((spell->GetSpellData()->friendly_spell && caster != target && (caster->IsPlayer() || caster->IsBot()) && (target->IsPlayer() || target->IsBot()) && 
 			   ((Entity*)target)->GetInfoStruct()->get_engaged_encounter()) && 
-				((!((Entity*)caster)->GetGroupMemberInfo() || !((Entity*)target)->GetGroupMemberInfo()) || 
-				(((Entity*)caster)->GetGroupMemberInfo()->group_id != ((Entity*)target)->GetGroupMemberInfo()->group_id))) {
+				!IsInCasterGroupOrRaid(caster, target)) {
 				LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Target (%s) is engaged in combat and cannot be assisted.", spell->GetName(), target->GetName());
 				zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_A_FRIEND);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
@@ -2516,7 +2538,11 @@ void SpellProcess::GetSpellTargets(LuaSpell* luaspell)
 					{
 						GetPlayerGroupTargets((Player*)target, caster, luaspell, true, false);
 					}
-					//TODO: NEED RAID SUPPORT
+					// a member of another group of the caster's raid: that member alone, added with the single targets below
+					else if (data->friendly_spell && target_type == SPELL_TARGET_RAID_AE && data->icon_backdrop == 316 && target != caster
+						&& target->IsPlayer() && caster->IsPlayer() && IsInCasterGroupOrRaid(caster, target))
+					{
+					}
 
 					// NPC LOGIC:
 					else if (target->IsNPC())
@@ -2606,10 +2632,11 @@ void SpellProcess::GetSpellTargets(LuaSpell* luaspell)
 					// entity caster is in a player group
 					if (((Entity*)caster)->GetGroupMemberInfo()) 
 					{
+						int32 caster_group_id = ((Entity*)caster)->GetGroupMemberInfo()->group_id;
 						world.GetGroupManager()->GroupLock(__FUNCTION__, __LINE__);
 
 						// get group members
-						PlayerGroup* group = world.GetGroupManager()->GetGroup(((Entity*)caster)->GetGroupMemberInfo()->group_id);
+						PlayerGroup* group = world.GetGroupManager()->GetGroup(caster_group_id);
 						if (group)
 						{
 							group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
@@ -2651,6 +2678,44 @@ void SpellProcess::GetSpellTargets(LuaSpell* luaspell)
 								}
 							}
 							group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+						}
+
+						// raid-wide: the alive members of the raid's other groups within the spell's radius (else range), with their pets
+						if (group && target_type == SPELL_TARGET_RAID_AE)
+						{
+							std::vector<int32> raid_groups;
+							group->GetRaidGroups(&raid_groups);
+							float max_distance = data->radius > 0.0f ? data->radius : data->range;
+
+							for (int32 raid_group_id : raid_groups)
+							{
+								if (raid_group_id == caster_group_id)
+									continue;
+
+								PlayerGroup* raid_group = world.GetGroupManager()->GetGroup(raid_group_id);
+								if (!raid_group)
+									continue;
+
+								raid_group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+								deque<GroupMemberInfo*>* raid_members = raid_group->GetMembers();
+								for (GroupMemberInfo* raid_gmi : *raid_members)
+								{
+									Entity* raid_member = raid_gmi ? raid_gmi->member : nullptr;
+									if (!raid_member || !raid_member->Alive() || raid_member->GetZone() != caster->GetZone())
+										continue;
+
+									if (max_distance > 0.0f && caster->GetDistance(raid_member) > max_distance)
+										continue;
+
+									AddLuaSpellTarget(luaspell, raid_member->GetID(), false);
+									Entity* pet = raid_member->GetPet();
+									if (!pet)
+										pet = raid_member->GetCharmedPet();
+									if (pet)
+										AddLuaSpellTarget(luaspell, pet->GetID(), false);
+								}
+								raid_group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+							}
 						}
 
 						world.GetGroupManager()->ReleaseGroupLock(__FUNCTION__, __LINE__);
@@ -2710,7 +2775,8 @@ void SpellProcess::GetSpellTargets(LuaSpell* luaspell)
 					if (data->can_effect_raid > 0 || data->affect_only_group_members > 0 || data->group_spell > 0) 
 					{
 						// if caster is in a group, and target is a player and targeted player is a group member
-						if (((Player*)caster)->GetGroupMemberInfo() && (target->IsPlayer() || target->IsBot() || target->IsPet()) && ((Player*)caster)->IsGroupMember((Entity*)target))
+						if (((Player*)caster)->GetGroupMemberInfo() && (target->IsPlayer() || target->IsBot() || target->IsPet())
+							&& (((Player*)caster)->IsGroupMember((Entity*)target) || (data->can_effect_raid > 0 && data->affect_only_group_members == 0 && IsInCasterGroupOrRaid(caster, target))))
 							AddLuaSpellTarget(luaspell, target->GetID(), false); // return the target
 						else
 							AddLuaSpellTarget(luaspell, caster->GetID(), false); // else return the caster
