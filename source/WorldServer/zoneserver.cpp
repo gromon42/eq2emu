@@ -5896,6 +5896,7 @@ void ZoneServer::SendDamagePacket(Spawn* attacker, Spawn* victim, int8 type1, in
 			if (packet)
 				packet->setSubstructDataByName("header", "unknown", 5);
 			break;
+		case DAMAGE_PACKET_TYPE_RANGE_CRIT_DMG:
 		case DAMAGE_PACKET_TYPE_RANGE_DAMAGE:
 			packet = configReader.getStruct("WS_HearRangeDamage", client->GetVersion());
 			break;
@@ -5911,7 +5912,7 @@ void ZoneServer::SendDamagePacket(Spawn* attacker, Spawn* victim, int8 type1, in
 		
 		if (packet) {
 			if (client->GetVersion() > 561) {
-				packet->setSubstructDataByName("header", "packet_type", type1);
+				packet->setSubstructDataByName("header", "packet_type", type1 == DAMAGE_PACKET_TYPE_RANGE_CRIT_DMG ? DAMAGE_PACKET_TYPE_RANGE_DAMAGE : type1);
 				packet->setSubstructDataByName("header", "result_type", type2);
 				packet->setDataByName("damage_type", damage_type);
 				packet->setDataByName("damage", damage);
@@ -5951,7 +5952,7 @@ void ZoneServer::SendDamagePacket(Spawn* attacker, Spawn* victim, int8 type1, in
 				packet->setArrayDataByName("damage_type", damage_type);
 				packet->setArrayDataByName("damage", damage);
 				// the 2006 packet has no crit packet types: a crit is flagged per damage entry (crit_flag 4)
-				if (client->GetVersion() >= 546 && (type1 == DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG || type1 == DAMAGE_PACKET_TYPE_SPELL_CRIT_DMG))
+				if (client->GetVersion() >= 546 && (type1 == DAMAGE_PACKET_TYPE_SIMPLE_CRIT_DMG || type1 == DAMAGE_PACKET_TYPE_SPELL_CRIT_DMG || type1 == DAMAGE_PACKET_TYPE_RANGE_CRIT_DMG))
 					packet->setArrayDataByName("crit_flag", 4);
 			}
 

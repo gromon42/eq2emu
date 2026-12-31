@@ -1608,7 +1608,9 @@ bool Entity::DamageSpawn(Entity* victim, int8 type, int8 damage_type, int32 low_
 	if(!ignore_attacker)
 		attacker = this;
 	if (damage > 0) {
-		GetZone()->SendDamagePacket(attacker, victim, type, hit_result, damage_type, damage, spell_name);
+		// type stays the ranged type for the rules below (kill, mitigation); only the packet shows the crit
+		int8 packet_type = (crit && type == DAMAGE_PACKET_TYPE_RANGE_DAMAGE) ? DAMAGE_PACKET_TYPE_RANGE_CRIT_DMG : type;
+		GetZone()->SendDamagePacket(attacker, victim, packet_type, hit_result, damage_type, damage, spell_name);
 		if (IsStealthed() || IsInvis())
 			CancelAllStealth();
 
