@@ -7449,10 +7449,12 @@ void Player::SaveSpellEffects()
 	savedEffects.AddQueryAsync(GetCharacterID(), &database, Q_DELETE, "delete from character_custom_spell_display where charid=%u", GetCharacterID());
 	savedEffects.AddQueryAsync(GetCharacterID(), &database, Q_DELETE, "delete from character_custom_spell_data where charid=%u", GetCharacterID());
 	InfoStruct* info = GetInfoStruct();
+	// a feign ends on zoning or logout and is never restored: its spell is not saved
+	uintptr_t feign_token = GetFeignSpellToken();
 	MMaintainedSpells.readlock(__FUNCTION__, __LINE__);
 	MSpellEffects.readlock(__FUNCTION__, __LINE__);
 	for(int i = 0; i < 45; i++) {
-		if(info->spell_effects[i].spell_id != 0xFFFFFFFF)
+		if(info->spell_effects[i].spell_id != 0xFFFFFFFF && !(feign_token && (uintptr_t)info->spell_effects[i].spell == feign_token))
 		{
 			Spawn* spawn = nullptr;
 			int32 target_char_id = 0;
@@ -7485,7 +7487,8 @@ void Player::SaveSpellEffects()
 				SaveCustomSpellEffectsDisplay(info->spell_effects[i].spell);
 			}
 		}
-		if (i < NUM_MAINTAINED_EFFECTS && info->maintained_effects[i].spell && info->maintained_effects[i].spell_id != 0xFFFFFFFF){
+		if (i < NUM_MAINTAINED_EFFECTS && info->maintained_effects[i].spell && info->maintained_effects[i].spell_id != 0xFFFFFFFF &&
+			!(feign_token && (uintptr_t)info->maintained_effects[i].spell == feign_token)){
 			LogWrite(PLAYER__INFO, 0, "Player", "Saving slot %u maintained effect %u", i, info->maintained_effects[i].spell_id);
 			Spawn* spawn = GetZone()->GetSpawnByID(info->maintained_effects[i].spell->initial_target);
 

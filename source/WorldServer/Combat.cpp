@@ -257,6 +257,10 @@ void Entity::MeleeAttack(Spawn* victim, float distance, bool primary, bool multi
 	if(!victim)
 		return;
 
+	// an auto-attack swing ends a feign
+	if (IsFeignDown())
+		BreakFeign();
+
 	int8 damage_type = 0;
 	int32 min_damage = 0;
 	int32 max_damage = 0;
@@ -360,6 +364,9 @@ void Entity::MeleeAttack(Spawn* victim, float distance, bool primary, bool multi
 bool Entity::RangeAttack(Spawn* victim, float distance, Item* weapon, Item* ammo, bool multi_attack) {
 	if(!victim)
 		return false;
+
+	if (IsFeignDown())
+		BreakFeign();
 
 	CheckProcs(PROC_TYPE_PHYSICAL_ATTEMPT, victim);
 	
@@ -1508,8 +1515,8 @@ void Entity::AddHate(Entity* attacker, sint32 hate, bool ignore_pet_behavior) {
 	}
 
 	// If this spawn has a spawn group then add the attacker to the hate list of the other
-	// group members if not already in their list
-	if (HasSpawnGroup()) {
+	// group members if not already in their list (not a feigned attacker: its DoTs don't link the encounter)
+	if (HasSpawnGroup() && !attacker->IsFeigned()) {
 		vector<Spawn*>* group = GetSpawnGroup();
 		vector<Spawn*>::iterator itr;
 		for (itr = group->begin(); itr != group->end(); itr++) {

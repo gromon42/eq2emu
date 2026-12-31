@@ -6949,6 +6949,43 @@ int EQ2Emu_lua_IsStealthed(lua_State* state) {
 	return 0;
 }
 
+// SetFeignDeath(Spawn, feigned [, success = true]): see Entity::SetFeignDeath. Called from a spell script, the
+// current spell is the one a break cancels.
+int EQ2Emu_lua_SetFeignDeath(lua_State* state) {
+	if (!lua_interface)
+		return 0;
+	Spawn* spawn = lua_interface->GetSpawn(state);
+	bool feigned = lua_interface->GetBooleanValue(state, 2);
+	bool success = true;
+	if (lua_gettop(state) >= 3 && !lua_isnil(state, 3))
+		success = lua_interface->GetBooleanValue(state, 3);
+	LuaSpell* spell = lua_interface->GetCurrentSpell(state);
+	lua_interface->ResetFunctionStack(state);
+
+	if (!spawn || !spawn->IsEntity()) {
+		lua_interface->LogError("%s: LUA SetFeignDeath command error: spawn is not a valid entity", lua_interface->GetScriptName(state));
+		return 0;
+	}
+
+	((Entity*)spawn)->SetFeignDeath(spell, feigned, success);
+	return 0;
+}
+
+// IsFeigned(Spawn): true while a successful feign holds (enemies ignore the spawn)
+int EQ2Emu_lua_IsFeigned(lua_State* state) {
+	if (!lua_interface)
+		return 0;
+	Spawn* spawn = lua_interface->GetSpawn(state);
+	lua_interface->ResetFunctionStack(state);
+	if (!spawn || !spawn->IsEntity()) {
+		lua_interface->LogError("%s: LUA IsFeigned command error: spawn is not a valid entity", lua_interface->GetScriptName(state));
+		return 0;
+	}
+
+	lua_interface->SetBooleanValue(state, ((Entity*)spawn)->IsFeigned());
+	return 1;
+}
+
 int EQ2Emu_lua_IsInvis(lua_State* state) {
 	if (!lua_interface)
 		return 0;

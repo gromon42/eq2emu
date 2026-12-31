@@ -389,6 +389,29 @@ Entity* Brain::GetMostHated() {
 		// Call this function again now that we removed the dead entity
 		hated = GetMostHated();
 	}
+	else if(hated && hated->IsFeigned()) {
+		// a feigned entity is not a target: take the most hated one that isn't (it stays on the list, its hate
+		// counts again once the feign breaks)
+		std::vector<std::pair<int32, sint32>> others;
+		MHateList.readlock(__FUNCTION__, __LINE__);
+		for(itr = m_hatelist.begin(); itr != m_hatelist.end(); itr++) {
+			if(itr->first != ret)
+				others.push_back(*itr);
+		}
+		MHateList.releasereadlock(__FUNCTION__, __LINE__);
+
+		hated = nullptr;
+		sint32 best = 0;
+		for(auto& entry : others) {
+			if(entry.second <= best)
+				continue;
+			Spawn* other = GetBody()->GetZone()->GetSpawnByID(entry.first);
+			if(!other || !other->IsEntity() || other->GetHP() <= 0 || ((Entity*)other)->IsFeigned())
+				continue;
+			hated = (Entity*)other;
+			best = entry.second;
+		}
+	}
 
 	// Return our result
 	return hated;
