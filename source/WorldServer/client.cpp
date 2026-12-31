@@ -3780,17 +3780,17 @@ void Client::HandleQuickbarUpdateRequest(EQApplicationPacket* app) {
 
 }
 
-// true when the equipped primary or secondary weapon scales its damage with this skill (Entity::GetWeaponDamage)
+// true when an equipped weapon (primary, secondary or ranged) scales its damage with this skill (Entity::GetWeaponDamage)
 static bool EquippedWeaponUsesSkill(Player* player, int32 skill_id) {
 	if (!player)
 		return false;
 	EquipmentItemList* equipment = player->GetEquipmentList();
 	if (!equipment)
 		return false;
-	const int8 slots[] = { EQ2_PRIMARY_SLOT, EQ2_SECONDARY_SLOT };
+	const int8 slots[] = { EQ2_PRIMARY_SLOT, EQ2_SECONDARY_SLOT, EQ2_RANGE_SLOT };
 	for (int8 slot : slots) {
 		Item* item = equipment->GetItem(slot);
-		if (item && item->details.item_id > 0 && item->IsWeapon() && item->generic_info.skill_req2 == skill_id)
+		if (item && item->details.item_id > 0 && (item->IsWeapon() || item->IsRanged()) && item->generic_info.skill_req2 == skill_id)
 			return true;
 	}
 	return false;

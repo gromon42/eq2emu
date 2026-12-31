@@ -946,10 +946,14 @@ void Entity::SetSecondaryLastAttackTime(int32 new_time){
 }
 
 void Entity::GetWeaponDamage(Item* item, int32* low_damage, int32* high_damage) {
-	if(!low_damage || !high_damage || !item || !item->weapon_info)
+	if(!low_damage || !high_damage || !item)
 		return;
-	int32 selected_low_dmg = item->weapon_info->damage_low3;
-	int32 selected_high_dmg = item->weapon_info->damage_high3;
+	// bows and other ranged weapons keep their damage in ranged_info; they reach mastery the same way
+	Item::Weapon_Info* info = (item->IsRanged() && item->ranged_info) ? &item->ranged_info->weapon_info : item->weapon_info;
+	if(!info)
+		return;
+	int32 selected_low_dmg = info->damage_low3;
+	int32 selected_high_dmg = info->damage_high3;
 	
 	if(IsPlayer()) {
 		float skillMultiplier = rule_manager.GetZoneRule(GetZoneID(), R_Player, LevelMasterySkillMultiplier)->GetFloat();
@@ -968,18 +972,18 @@ void Entity::GetWeaponDamage(Item* item, int32* low_damage, int32* high_damage) 
 		LogWrite(PLAYER__DEBUG, 0, "Player", "Item %s has skill %s %u requirement", item->name.c_str(), masterySkill->name.data.c_str(), item->generic_info.skill_req2);
 			int32 skill_chance = (int32)CalculateSkillWithBonus((char*)masterySkill->name.data.c_str(), master_item_list.GetItemStatIDByName(masterySkill->name.data), false);
 			if(skill_chance >= rec_level_skill) {
-				selected_low_dmg = item->weapon_info->damage_low2;
-				selected_high_dmg = item->weapon_info->damage_high2;
+				selected_low_dmg = info->damage_low2;
+				selected_high_dmg = info->damage_high2;
 			}
 			else if(skill_chance > min_level_skill) {
 				// linear from base (damage 3) at min_level_skill to mastery (damage 2) at rec_level_skill;
 				// rec_level_skill > skill_chance > min_level_skill here, so the span is at least 2
 				sint64 span = (sint64)rec_level_skill - (sint64)min_level_skill;
 				sint64 progress = (sint64)skill_chance - (sint64)min_level_skill;
-				sint64 base_low = item->weapon_info->damage_low3;
-				sint64 base_high = item->weapon_info->damage_high3;
-				selected_low_dmg = (int32)(base_low + ((sint64)item->weapon_info->damage_low2 - base_low) * progress / span);
-				selected_high_dmg = (int32)(base_high + ((sint64)item->weapon_info->damage_high2 - base_high) * progress / span);
+				sint64 base_low = info->damage_low3;
+				sint64 base_high = info->damage_high3;
+				selected_low_dmg = (int32)(base_low + ((sint64)info->damage_low2 - base_low) * progress / span);
+				selected_high_dmg = (int32)(base_high + ((sint64)info->damage_high2 - base_high) * progress / span);
 			}
 		}
 	}
@@ -1061,9 +1065,12 @@ void Entity::ChangeRangedWeapon(){
 	
 	Item* item = equipment_list.GetItem(EQ2_RANGE_SLOT);
 	if(item && item->details.item_id > 0 && item->IsRanged()){
+		int32 selected_low_dmg = item->ranged_info->weapon_info.damage_low3;
+		int32 selected_high_dmg = item->ranged_info->weapon_info.damage_high3;
+		GetWeaponDamage(item, &selected_low_dmg, &selected_high_dmg);
 		GetInfoStruct()->set_ranged_weapon_delay(item->ranged_info->weapon_info.delay*100);
-		GetInfoStruct()->set_ranged_weapon_damage_low(item->ranged_info->weapon_info.damage_low3 + str_offset_dmg);
-		GetInfoStruct()->set_ranged_weapon_damage_high(item->ranged_info->weapon_info.damage_high3 + str_offset_dmg);
+		GetInfoStruct()->set_ranged_weapon_damage_low(selected_low_dmg + str_offset_dmg);
+		GetInfoStruct()->set_ranged_weapon_damage_high(selected_high_dmg + str_offset_dmg);
 		GetInfoStruct()->set_ranged_weapon_type(item->GetWeaponType());
 	}
 	else {
