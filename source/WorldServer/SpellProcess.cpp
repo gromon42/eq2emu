@@ -607,7 +607,8 @@ bool SpellProcess::DeleteCasterSpell(LuaSpell* spell, string reason, bool removi
 					
 					int8 actual_concentration = spell->spell->GetSpellData()->req_concentration;
 
-					if (actual_concentration > 0)
+					// a free cast took no concentration, so it gives none back
+					if (actual_concentration > 0 && !spell->free_cast)
 					{
 						int8 curConcentration = spell->caster->GetInfoStruct()->get_cur_concentration();
 						if(curConcentration >= actual_concentration)
@@ -884,11 +885,14 @@ void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
  	}
 	if (spell) {
 		if (!spell->interrupted) {
-			TakePower(spell);
-			TakeHP(spell);
-			TakeSavagery(spell);
-			AddDissonance(spell);
-			AddConcentration(spell);
+			// a free cast pays nothing, so it fires no power-spent proc either (TakePower fires it)
+			if (!spell->free_cast) {
+				TakePower(spell);
+				TakeHP(spell);
+				TakeSavagery(spell);
+				AddDissonance(spell);
+				AddConcentration(spell);
+			}
 			if (client && spell->spell && !spell->spell->GetSpellData()->friendly_spell) {
 				// This runs after the spell has landed: if it killed the target, KillSpawn already ended combat,
 				// so do not switch auto-attack back on against a corpse.
@@ -1337,6 +1341,8 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		lua_spell->spell = spell;
 		lua_spell->is_loaded_recast = false;
 		lua_spell->script_cast = script_cast && caster->IsPlayer();
+		// script_cast here means cast from Lua by a spell script, a proc or an item script: free for any caster
+		lua_spell->free_cast = script_cast;
 
 		int32 target_id = target->GetID();
 		lua_spell->initial_target = target_id;
@@ -1765,7 +1771,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			}
 		}
 
-		if(!CheckPower(lua_spell)) 
+		if(!lua_spell->free_cast && !CheckPower(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Power to cast (%s).", spell->GetName(), caster->GetName());
 			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_POWER);
@@ -1774,7 +1780,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return;
 		}
 
-		if (!CheckHP(lua_spell)) 
+		if(!lua_spell->free_cast && !CheckHP(lua_spell))
 		{ 
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Health to cast (%s).", spell->GetName(), caster->GetName());
 			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_HEALTH);
@@ -1783,7 +1789,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return; 
 		}
 
-		if (!CheckSavagery(lua_spell))
+		if(!lua_spell->free_cast && !CheckSavagery(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Savagery to cast (%s).", spell->GetName(), caster->GetName());
 			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_SAVAGERY);
@@ -1792,7 +1798,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return;
 		}
 
-		if (!CheckDissonance(lua_spell))
+		if(!lua_spell->free_cast && !CheckDissonance(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Dissonance to cast (%s).", spell->GetName(), caster->GetName());
 			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_DISSONANCE);
@@ -1801,7 +1807,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return;
 		}
 
-		if (!CheckConcentration(lua_spell)) 
+		if(!lua_spell->free_cast && !CheckConcentration(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Concentration to cast (%s).", spell->GetName(), caster->GetName());
 			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_CONC);
@@ -1878,7 +1884,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(!lua_spell->script_cast && caster->IsFeignDown())
 			caster->BreakFeign();
 		
-		if(!lua_spell->script_cast && caster && caster->IsEntity() && caster->CheckFizzleSpell(lua_spell))
+		if(!lua_spell->script_cast && !lua_spell->free_cast && caster && caster->IsEntity() && caster->CheckFizzleSpell(lua_spell))
 		{
 			caster->GetZone()->SendCastSpellPacket(0, target ? target : caster, caster);
 			caster->GetZone()->SendInterruptPacket(caster, lua_spell, true);
