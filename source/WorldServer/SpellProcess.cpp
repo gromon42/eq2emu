@@ -894,7 +894,10 @@ void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
 				// so do not switch auto-attack back on against a corpse.
 				Spawn* spell_target = client->GetPlayer()->GetZone()->GetSpawnByID(spell->initial_target);
 				bool target_dead = spell_target && !spell_target->Alive();
-				if(!client->GetPlayer()->EngagedInCombat() && !target_dead) {
+				// a charm that landed: the target is now this player's pet, not something to auto-attack
+				bool target_own_pet = spell_target && spell_target->IsNPC() && ((NPC*)spell_target)->IsPet() &&
+					((NPC*)spell_target)->GetOwner() == client->GetPlayer();
+				if(!client->GetPlayer()->EngagedInCombat() && !target_dead && !target_own_pet) {
 					client->GetPlayer()->InCombat(false, true);
 					client->GetPlayer()->InCombat(true, false);
 					client->GetPlayer()->SetRangeAttack(false);
@@ -2093,7 +2096,10 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 				continue;
 
 			// TODO: Establish actual hate per spell
-			if (!spell->spell->GetSpellData()->friendly_spell && target->IsNPC()) {
+			// a charm that landed made the target the caster's pet: it gets no hate or encounter against its owner
+			// (an owner left in the pet's encounter is cleared at its next Think, which strips its hostile spells)
+			bool caster_own_pet = spell->caster && target->IsNPC() && ((NPC*)target)->IsPet() && ((NPC*)target)->GetOwner() == spell->caster;
+			if (!spell->spell->GetSpellData()->friendly_spell && target->IsNPC() && !caster_own_pet) {
 				if(spell->caster) {
 					spell->caster->CheckEncounterState((Entity*)target);
 					((NPC*)target)->AddHate((Entity*)spell->caster, 50);
