@@ -976,7 +976,9 @@ int32 WorldDatabase::LoadItemModStrings(int32 item_id)
 
 	std::string select_query_addition = std::string(" where item_id = ") + std::to_string(item_id);
 	if( !database_new.Select(&result, "SELECT * FROM item_mod_strings%s", (item_id == 0) ? "" : select_query_addition.c_str()) ) {
-		LogWrite(ITEM__ERROR, 0, "Items", "Cannot load WorldDatabase::LoadItemModStrings in %s, line: %i", __FUNCTION__, __LINE__);
+		// Select also returns false for a query that worked and found no rows (an item without mod strings)
+		if (database_new.GetError() != 0)
+			LogWrite(ITEM__ERROR, 0, "Items", "Cannot load WorldDatabase::LoadItemModStrings in %s, line: %i: MySQL error %u: %s", __FUNCTION__, __LINE__, database_new.GetError(), database_new.GetErrorMsg());
 		return 0;
 	}
 	else {
