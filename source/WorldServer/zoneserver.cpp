@@ -6069,7 +6069,11 @@ void ZoneServer::SendThreatPacket(Spawn* caster, Spawn* target, int32 threat_amt
 			if(client->GetPlayer() == caster || client->GetPlayer() == target)
 				channel = 42;
 			
-			client->Message(channel, "%s increases %s hate with %s for %u threat.", spell_name, (client->GetPlayer() == caster) ? "YOUR" : caster->GetName(), (client->GetPlayer() == target) ? "YOU" : target->GetName(), threat_amt);
+			// a hate cut (ProcHate with a negative amount) arrives as a wrapped int32: say "decreases" by the amount
+			sint32 signed_threat = (sint32)threat_amt;
+			bool decreases = signed_threat < 0;
+			long long shown_threat = decreases ? -(long long)signed_threat : (long long)signed_threat;
+			client->Message(channel, "%s %s %s hate with %s for %lld threat.", spell_name, decreases ? "decreases" : "increases", (client->GetPlayer() == caster) ? "YOUR" : caster->GetName(), (client->GetPlayer() == target) ? "YOU" : target->GetName(), shown_threat);
 		}
 		else {
 			PacketStruct* packet = configReader.getStruct("WS_HearThreatCmd", client->GetVersion());
