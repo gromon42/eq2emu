@@ -899,6 +899,11 @@ CombatPetBrain::~CombatPetBrain() {
 }
 
 void CombatPetBrain::Think() {
+	// a mob charmed mid-fight keeps the runback point its fight set: Brain::Think would walk the pet back there
+	// (taking no hate on the way) once its hate list empties. Cleared here, on the spawn thread that moves it.
+	if (GetBody()->IsPet() && GetBody()->GetRunbackLocation())
+		GetBody()->ClearRunback();
+
 	// We are extending the base brain so make sure to call the parent Think() function.
 	// If we want to override then we could remove Brain::Think()
 	Brain::Think();
