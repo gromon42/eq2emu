@@ -360,7 +360,7 @@ public:
 	void				SetAdminStatus(sint16 in_status) { admin_status = in_status; SetGMStoreSearch(false); }
 	void				SetGMStoreSearch(bool setting_val) { gm_store_search = setting_val; }
 
-	void	DetermineCharacterUpdates();
+	void	DetermineCharacterUpdates(bool full_row = false);
 
 	void	UpdateTimeStampFlag(int8 flagType)
 	{
