@@ -1584,6 +1584,7 @@ public:
 	bool			ProcAttack(Spawn* victim, int8 damage_type, int32 low_damage, int32 high_damage, string name, string success_msg, string effect_msg);
 	bool            SpellHeal(Spawn* target, float distance, LuaSpell* luaspell, string heal_type, int32 low_heal, int32 high_heal, int8 crit_mod = 0, bool no_calcs = false, string custom_spell_name="");
 	int8			DetermineHit(Spawn* victim, int8 type, int8 damage_type, float ToHitBonus, bool is_caster_spell, LuaSpell* lua_spell = nullptr);
+	int8			DetermineHitOnNPC(Entity* victim, int8 type, float ToHitBonus, bool behind, sint32 weapon_skill, float weapon_skill_bonus, float npc_skill_bonus);
 	float			GetDamageTypeResistPercentage(int8 damage_type);
 	float			GetSpellLandChance(Entity* victim, int8 damage_type, LuaSpell* lua_spell, float bonus = 0.0f);
 	float			GetDamageTypeResist(int8 damage_type);

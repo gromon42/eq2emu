@@ -1745,6 +1745,13 @@ void Entity::CalculateBonuses(){
 		MStats.unlock();
 	}
 	
+	// NPCs (not bots) without armor of their own get NPCArmorPerLevel x level (0 turns it off)
+	if (IsNPC() && !IsBot() && info->get_mitigation_base() == 0) {
+		sint32 npc_armor = rule_manager.GetZoneRule(GetZoneID(), R_Combat, NPCArmorPerLevel)->GetSInt32() * (sint32)effective_level;
+		if (npc_armor > 0)
+			info->set_mitigation_base(static_cast<int16>(std::min<sint32>(npc_armor, 0xFFFF)));
+	}
+
 	info->set_cur_mitigation(info->get_mitigation_base());
 	
 	sint32 temp_mitigation = static_cast<sint32>(info->get_cur_mitigation()) + info->get_mitigation_modifier();
