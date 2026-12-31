@@ -712,6 +712,8 @@ public:
 	PacketStruct*	GetQuestJournalPacket(bool all_quests, int16 version, int32 crc, int32 current_quest_id, bool updated = true);
 	void			RemoveQuest(int32 id, bool delete_quest);
 	vector<Quest*>* CheckQuestsChatUpdate(Spawn* spawn);
+	// (quest id, step id) of every unfinished CHAT step of an active quest aimed at the spawn database id
+	void			GetOpenChatSteps(int32 spawn_db_id, vector<pair<int32, int32> >& steps);
 	vector<Quest*>* CheckQuestsItemUpdate(Item* item);
 	vector<Quest*>* CheckQuestsLocationUpdate();
 	vector<Quest*>* CheckQuestsKillUpdate(Spawn* spawn,bool update = true, bool killer_in_encounter = true);

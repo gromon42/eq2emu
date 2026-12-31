@@ -2668,6 +2668,8 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 							spawn->PauseMovement(rule_manager.GetZoneRule(client->GetCurrentZoneID(), R_Spawn, HailMovementPause)->GetInt32());
 						else if(spawn->IsNPC() && pauseRunback)
 							((NPC*)spawn)->ClearRunback();
+
+						client->CheckPlayerQuestsChatUpdate(spawn);
 					}
 				}
 			}

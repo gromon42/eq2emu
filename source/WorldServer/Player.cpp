@@ -5121,6 +5121,20 @@ vector<Quest*>* Player::CheckQuestsChatUpdate(Spawn* spawn){
 	return quest_updates;
 }
 
+void Player::GetOpenChatSteps(int32 spawn_db_id, vector<pair<int32, int32> >& steps){
+	map<int32, Quest*>::iterator itr;
+	MPlayerQuests.readlock(__FUNCTION__, __LINE__);
+	for(itr = player_quests.begin(); itr != player_quests.end(); itr++){
+		if(!itr->second || itr->second->GetDeleted())
+			continue;
+		vector<int32> step_ids;
+		itr->second->GetOpenChatSteps(spawn_db_id, step_ids);
+		for(int32 i = 0; i < step_ids.size(); i++)
+			steps.push_back(make_pair(itr->first, step_ids[i]));
+	}
+	MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);
+}
+
 int16 Player::GetTaskGroupStep(int32 quest_id){
 	Quest* quest = 0;
 	int16 step = 0;
