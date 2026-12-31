@@ -973,7 +973,21 @@ void Entity::GetWeaponDamage(Item* item, int32* low_damage, int32* high_damage) 
 		Skill* masterySkill = ((Player*)this)->skill_list.GetSkill(item->generic_info.skill_req2);
 		if(masterySkill) {
 		LogWrite(PLAYER__DEBUG, 0, "Player", "Item %s has skill %s %u requirement", item->name.c_str(), masterySkill->name.data.c_str(), item->generic_info.skill_req2);
-			int32 skill_chance = (int32)CalculateSkillWithBonus((char*)masterySkill->name.data.c_str(), master_item_list.GetItemStatIDByName(masterySkill->name.data), false);
+			// the weapon skill with its item and buff bonus plus "+weapon skills", under the same cap as the hit
+			// chance (Combat.cpp) and the attack rating (CalculateAttackRating)
+			int32 mastery_stat = master_item_list.GetItemStatIDByName(masterySkill->name.data);
+			float item_bonus = 0.0f;
+			MStats.lock();
+			if(mastery_stat != 0xFFFFFFFF) {
+				item_bonus = stats[mastery_stat];
+			}
+			item_bonus += stats[ITEM_STAT_WEAPON_SKILLS];
+			MStats.unlock();
+			float max_bonus = GetRuleSkillMaxBonus();
+			if(item_bonus > max_bonus) {
+				item_bonus = max_bonus;
+			}
+			int32 skill_chance = (int32)((float)masterySkill->current_val + item_bonus);
 			if(skill_chance >= rec_level_skill) {
 				selected_low_dmg = info->damage_low2;
 				selected_high_dmg = info->damage_high2;
