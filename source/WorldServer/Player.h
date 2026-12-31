@@ -725,7 +725,8 @@ public:
 	bool CheckQuestRemoveFlag(Spawn* spawn);
 	int8 CheckQuestFlag(Spawn* spawn);
 	bool UpdateQuestReward(int32 quest_id, QuestRewardData* qrd);
-	Quest* PendingQuestAcceptance(int32 quest_id, int32 item_id, bool* quest_exists);
+	// the pending quest; valid_choice is false when item_id isn't 0 and isn't one of its selectable rewards
+	Quest* PendingQuestAcceptance(int32 quest_id, int32 item_id, bool* quest_exists, bool* valid_choice = nullptr);
 	bool AcceptQuestReward(int32 item_id, int32 selectable_item_id);
 	
 	bool SendQuestStepUpdate(int32 quest_id, int32 quest_step_id, bool display_quest_helper);

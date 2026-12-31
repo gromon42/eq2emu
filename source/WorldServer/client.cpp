@@ -1488,6 +1488,17 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 		safe_delete(packet);
 		break;
 	}
+	case OP_DialogCloseMsg: {
+		// the client closed the conversation window itself: end it as an option without a function does
+		LogWrite(OPCODE__DEBUG, 1, "Opcode", "Opcode 0x%X (%i): OP_DialogCloseMsg", opcode, opcode);
+		PacketStruct* packet = configReader.getStruct("WS_DialogClose", GetVersion());
+		if (packet) {
+			if (packet->LoadPacketData(app->pBuffer, app->size))
+				CloseDialog(packet->getType_int32_ByName("conversation_id"));
+		}
+		safe_delete(packet);
+		break;
+	}
 	case OP_CancelMoveObjectModeMsg: {
 		SetSpawnPlacementMode(Client::ServerSpawnPlacementMode::DEFAULT);
 		if (GetTempPlacementSpawn() && GetCurrentZone())
@@ -7658,7 +7669,7 @@ void Client::ReloadQuests() {
 
 }
 
-Quest* Client::GetPendingQuestAcceptance(int32 item_id) {
+Quest* Client::GetPendingQuestAcceptance(int32 item_id, Quest** refused) {
 	std::unique_lock lock(MPendingQuestAccept);
 	bool found_quest = false;
 	vector<int32>::iterator itr;
@@ -7668,9 +7679,18 @@ Quest* Client::GetPendingQuestAcceptance(int32 item_id) {
 		questID = *itr;
 
 		bool quest_exists = false;
-		quest = GetPlayer()->PendingQuestAcceptance(questID, item_id, &quest_exists);
+		bool valid_choice = true;
+		quest = GetPlayer()->PendingQuestAcceptance(questID, item_id, &quest_exists, &valid_choice);
 
-		if (!quest_exists) {
+		if (quest && !valid_choice) {
+			LogWrite(CCLIENT__ERROR, 0, "Client", "%s picked item %u, which isn't a reward choice of quest %u", GetPlayer()->GetName(), item_id, questID);
+			if (refused && !*refused)
+				*refused = quest;
+			quest = nullptr;
+			itr++;
+			continue;
+		}
+		else if (!quest_exists) {
 			LogWrite(CCLIENT__ERROR, 0, "Client", "Quest ID %u missing for Player %s, removing quest id from pending_quest_accept.", questID, GetPlayer()->GetName());
 			itr = pending_quest_accept.erase(itr);
 			quest = nullptr;
