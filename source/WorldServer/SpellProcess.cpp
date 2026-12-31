@@ -2169,7 +2169,8 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 				continue;
 			}
 			
-			SpellEffects* effect = ((Entity*)target)->GetSpellEffect(spell->spell->GetSpellID());
+			// also an earlier cast of a copied spell (new id per cast): recasting refreshes it instead of stacking
+			SpellEffects* effect = ((Entity*)target)->GetSpellEffectOfSameSpell(spell);
 
 			if(!effect)
 				effect = ((Entity*)target)->GetSpellEffectWithLinkedTimer(spell->spell->GetSpellID(), spell->spell->GetSpellData()->linked_timer, spell->spell->GetSpellData()->type_group_spell_id, spell->caster, true);

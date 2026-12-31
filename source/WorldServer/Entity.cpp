@@ -1283,7 +1283,7 @@ void Entity::AddSpellEffect(LuaSpell* luaspell, int32 override_expire_time){
 	if(spell->GetSpellData() && spell->GetSpellData()->icon == 0 && spell->GetSpellData()->duration1 == 0 && spell->GetSpellData()->duration2 == 0)
 		return;
 	
-	SpellEffects* old_effect = GetSpellEffect(spell->GetSpellID(), luaspell->caster);
+	SpellEffects* old_effect = GetSpellEffectOfSameSpell(luaspell, luaspell->caster);
 	SpellEffects* effect = 0;
 	if (old_effect){
 		GetZone()->RemoveTargetFromSpell(old_effect->spell, this);
@@ -1441,6 +1441,37 @@ SpellEffects* Entity::GetSpellEffect(int32 id, Entity* caster, bool on_char_load
 				ret = &info->spell_effects[i];
 				break;
 			}
+		}
+	}
+	MSpellEffects.releasereadlock(__FUNCTION__, __LINE__);
+	return ret;
+}
+
+static int32 OriginalSpellID(Spell* spell) {
+	SpellData* data = spell ? spell->GetSpellData() : nullptr;
+	if (!data)
+		return 0;
+
+	return data->inherited_spell_id ? data->inherited_spell_id : data->id;
+}
+
+SpellEffects* Entity::GetSpellEffectOfSameSpell(LuaSpell* luaspell, Entity* caster) {
+	int32 original_id = (luaspell && luaspell->spell) ? OriginalSpellID(luaspell->spell) : 0;
+	if (!original_id)
+		return nullptr;
+
+	SpellEffects* ret = nullptr;
+	InfoStruct* info = GetInfoStruct();
+	MSpellEffects.readlock(__FUNCTION__, __LINE__);
+	for (int i = 0; i < 45; i++) {
+		SpellEffects* effect = &info->spell_effects[i];
+		if (effect->spell_id == 0xFFFFFFFF || !effect->spell)
+			continue;
+		if (caster && effect->caster != caster)
+			continue;
+		if (effect->spell_id == luaspell->spell->GetSpellID() || OriginalSpellID(effect->spell->spell) == original_id) {
+			ret = effect;
+			break;
 		}
 	}
 	MSpellEffects.releasereadlock(__FUNCTION__, __LINE__);

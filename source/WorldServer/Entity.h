@@ -1514,6 +1514,10 @@ public:
 	MaintainedEffects* GetFreeMaintainedSpellSlot();
 	SpellEffects* GetFreeSpellEffectSlot();
 	SpellEffects* GetSpellEffect(int32 id, Entity* caster = 0, bool on_char_load = false);
+	/// <summary>The effect of another cast of the same original spell: a copied spell (customspell, CastCustomSpell)
+	/// gets a new spell id on every cast, so its earlier casts only match on the inherited (original) id.
+	/// caster limits the match to that caster's effects; nullptr matches any caster.</summary>
+	SpellEffects* GetSpellEffectOfSameSpell(LuaSpell* luaspell, Entity* caster = nullptr);
 	SpellEffects* GetSpellEffectBySpellType(int8 spell_type);
 	SpellEffects* GetSpellEffectWithLinkedTimer(int32 id, int32 linked_timer = 0, sint32 type_group_spell_id = 0, Entity* caster = 0, bool notCaster = false);
 	LuaSpell* HasLinkedTimerID(LuaSpell* spell, Spawn* target = nullptr,  bool stackWithOtherPlayers = true, bool checkNotCaster = false);
