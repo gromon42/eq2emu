@@ -5492,7 +5492,7 @@ bool Player::UpdateQuestReward(int32 quest_id, QuestRewardData* qrd) {
 }
 
 
-Quest* Player::PendingQuestAcceptance(int32 quest_id, int32 item_id, bool* quest_exists) {
+Quest* Player::PendingQuestAcceptance(int32 quest_id, int32 item_id, bool* quest_exists, bool* valid_choice) {
 	vector<Item*>* items = 0;
 	bool ret = false;
 	MPlayerQuests.readlock(__FUNCTION__, __LINE__);
@@ -5528,6 +5528,8 @@ Quest* Player::PendingQuestAcceptance(int32 quest_id, int32 item_id, bool* quest
 	}
 	MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);
 
+	if (valid_choice)
+		*valid_choice = ret;
 	return quest;
 }
 
@@ -5539,7 +5541,8 @@ bool Player::AcceptQuestReward(int32 item_id, int32 selectable_item_id) {
 	
 	Collection *collection = 0;
 	MPlayerQuests.readlock(__FUNCTION__, __LINE__);
-	Quest* quest = client->GetPendingQuestAcceptance(item_id);
+	Quest* refused = nullptr;
+	Quest* quest = client->GetPendingQuestAcceptance(item_id, &refused);
 	if(quest){
 		GetClient()->AcceptQuestReward(quest, item_id);
 		MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);
@@ -5571,6 +5574,11 @@ bool Player::AcceptQuestReward(int32 item_id, int32 selectable_item_id) {
 	{
 		client->AcceptCollectionRewards(collection, (selectable_item_id > 0) ? selectable_item_id : item_id);
 		collectedItems = true;
+	}
+	else if (refused) {
+		// the quest reward stays pending: show the window again so a real choice can be made
+		client->SimpleMessage(CHANNEL_COLOR_RED, "Cette récompense ne fait pas partie des choix proposés.");
+		client->DisplayQuestComplete(refused, refused->GetQuestTemporaryState(), refused->GetQuestTemporaryDescription());
 	}
 	MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);
 	
