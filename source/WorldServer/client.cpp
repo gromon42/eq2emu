@@ -10003,14 +10003,20 @@ void Client::HandleSentMail(EQApplicationPacket* app) {
 			MMailWindowMutex.lock();
 			if (reply_packet) {
 				int8 reply_type = MAIL_SEND_RESULT_UNKNOWN_ERROR;
+				bool send_to_all = GetAdminStatus() > 200 && player_to.compare("<all>") == 0;
+				int32 to_char_id = 0;
+				// postage, plus the attachment fee the mail window shows when an item is attached
+				int32 postage = 10 + (mail_window.char_item_id != 0 ? 50 : 0);
 				if (player_to.length() == 0)
 					reply_type = MAIL_SEND_RESULT_EMPTY_TO_LIST;
 				else if (player_to.compare(string(GetPlayer()->GetName())) == 0)
 					reply_type = MAIL_SEND_RESULT_CANNOT_SEND_TO_SELF;
-				else if (GetAdminStatus() == 0 && !player->RemoveCoins(10))
+				else if (!send_to_all && (to_char_id = database.GetCharacterID(player_to.c_str())) == 0)
+					reply_type = MAIL_SEND_RESULT_UNKNOWN_PLAYER;
+				else if (GetAdminStatus() == 0 && !player->RemoveCoins(postage))
 					reply_type = MAIL_SEND_RESULT_NOT_ENOUGH_COIN;
 				else {
-					if (GetAdminStatus() > 200 && player_to.compare("<all>") == 0) {
+					if (send_to_all) {
 						if (mail_window.char_item_id == 0 && (mail_window.coin_copper + mail_window.coin_silver + mail_window.coin_gold + mail_window.coin_plat) == 0)
 							ids = database.GetAllPlayerIDs();
 						else
@@ -10018,7 +10024,7 @@ void Client::HandleSentMail(EQApplicationPacket* app) {
 					}
 					else {
 						ids = new vector<int32>;
-						ids->push_back(database.GetCharacterID(player_to.c_str()));
+						ids->push_back(to_char_id);
 					}
 					if (ids) {
 						for (int32 i = 0; i < ids->size(); i++) {
