@@ -407,6 +407,31 @@ struct LuaSpell{
 	}
 };
 
+// Write-locks a spell's script mutex (LuaSpell::MScriptMutex) for one Lua call (SpellProcess::ProcessSpell,
+// Entity::CastProc) and records, per thread, the spells whose script that thread is running. The mutex is not
+// recursive, so a script whose own damage fires its own proc (Greater Smite gives its target a "when damaged" proc,
+// then damages it) would wait on itself forever and hang the zone: Entity::CheckProcs skips a proc whose spell
+// RunningOnThisThread(). Each zone runs spells on two threads (zone and spawn); wait_ms > 0 bounds the wait for a
+// script the other thread holds, so two threads waiting on each other's spell give up instead of hanging.
+class SpellScriptLock {
+public:
+	/// <summary>Locks spell's script mutex (no-op for a null spell); wait_ms 0 waits as long as it takes</summary>
+	SpellScriptLock(LuaSpell* spell, int32 wait_ms = 0);
+	~SpellScriptLock();
+	SpellScriptLock(const SpellScriptLock&) = delete;
+	SpellScriptLock& operator=(const SpellScriptLock&) = delete;
+
+	/// <summary>False when wait_ms ran out before the lock was free (the caller must not run the script)</summary>
+	bool Locked() const { return locked; }
+	/// <summary>True when this thread holds the spell's script mutex through a SpellScriptLock</summary>
+	static bool RunningOnThisThread(LuaSpell* spell);
+
+private:
+	LuaSpell* spell;
+	bool locked;
+	static inline thread_local std::vector<LuaSpell*> running;
+};
+
 enum class LuaArgType { SINT64, INT64, SINT, INT, FLOAT, STRING, BOOL, SPAWN, ZONE, SKILL, ITEM, QUEST, SPELL /* etc */ };
 
 struct LuaArg {
