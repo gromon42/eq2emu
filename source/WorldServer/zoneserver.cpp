@@ -7648,6 +7648,13 @@ void ZoneServer::RemoveDeadSpawn(Spawn* spawn){
 	AddDeadSpawn(spawn, 0);
 }
 
+bool ZoneServer::IsDeadSpawn(int32 spawn_id){
+	MDeadSpawns.readlock(__FUNCTION__, __LINE__);
+	bool ret = dead_spawns.count(spawn_id) > 0;
+	MDeadSpawns.releasereadlock(__FUNCTION__, __LINE__);
+	return ret;
+}
+
 void ZoneServer::AddDeadSpawn(Spawn* spawn, int32 timer){
 	MDeadSpawns.writelock(__FUNCTION__, __LINE__);
 	if (dead_spawns.count(spawn->GetID()) > 0)
