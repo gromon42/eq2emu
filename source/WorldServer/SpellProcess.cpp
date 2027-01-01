@@ -906,7 +906,9 @@ void SpellProcess::SendFinishedCast(LuaSpell* spell, Client* client){
 				// a charm that landed: the target is now this player's pet, not something to auto-attack
 				bool target_own_pet = spell_target && spell_target->IsNPC() && ((NPC*)spell_target)->IsPet() &&
 					((NPC*)spell_target)->GetOwner() == client->GetPlayer();
-				if(!client->GetPlayer()->EngagedInCombat() && !target_dead && !target_own_pet) {
+				// a mesmerize breaks on damage: the caster's first swing would end it half a second after it landed
+				bool target_mezzed = spell_target && spell_target->IsEntity() && ((Entity*)spell_target)->IsMezzed();
+				if(!client->GetPlayer()->EngagedInCombat() && !target_dead && !target_own_pet && !target_mezzed) {
 					client->GetPlayer()->InCombat(false, true);
 					client->GetPlayer()->InCombat(true, false);
 					client->GetPlayer()->SetRangeAttack(false);
