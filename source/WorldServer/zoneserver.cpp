@@ -1530,6 +1530,84 @@ void ZoneServer::CloseSpawnLootWindow(Spawn* spawn) {
 		}
 	}
 }
+void ZoneServer::TrackSpellEffectCaster(Spawn* caster, Spawn* target) {
+	if (!caster || !target || caster == target)
+		return;
+
+	int32 caster_id = caster->GetID();
+	int32 target_id = target->GetID();
+	std::lock_guard<std::mutex> guard(MSpellEffectCasters);
+	spell_effect_targets_by_caster[caster_id].insert(target_id);
+	spell_effect_casters_by_target[target_id].insert(caster_id);
+}
+
+void ZoneServer::ClearFreedCasterFromSpellEffects(Spawn* caster) {
+	if (!caster)
+		return;
+
+	// An instant spell of spell book type NOT_SHOWN (a pet's nuke) stays on its targets' spell effects after its
+	// cast, on no active list and on no maintained list (duration 0), so RemoveCaster never sees it. A later recast
+	// on the same target, a cure or a despawn then reaches its caster through spell->caster.
+	int32 freed_id = caster->GetID();
+	std::set<int32> targets;
+	{
+		std::lock_guard<std::mutex> guard(MSpellEffectCasters);
+		auto by_caster = spell_effect_targets_by_caster.find(freed_id);
+		if (by_caster != spell_effect_targets_by_caster.end()) {
+			targets.swap(by_caster->second);
+			spell_effect_targets_by_caster.erase(by_caster);
+		}
+
+		for (int32 target_id : targets) {
+			auto casters = spell_effect_casters_by_target.find(target_id);
+			if (casters == spell_effect_casters_by_target.end())
+				continue;
+
+			casters->second.erase(freed_id);
+			if (casters->second.empty())
+				spell_effect_casters_by_target.erase(casters);
+		}
+
+		auto by_target = spell_effect_casters_by_target.find(freed_id);
+		if (by_target != spell_effect_casters_by_target.end()) {
+			for (int32 caster_id : by_target->second) {
+				auto caster_targets = spell_effect_targets_by_caster.find(caster_id);
+				if (caster_targets == spell_effect_targets_by_caster.end())
+					continue;
+
+				caster_targets->second.erase(freed_id);
+				if (caster_targets->second.empty())
+					spell_effect_targets_by_caster.erase(caster_targets);
+			}
+			spell_effect_casters_by_target.erase(by_target);
+		}
+	}
+
+	if (targets.empty())
+		return;
+
+	MSpawnList.readlock(__FUNCTION__, __LINE__);
+	for (int32 target_id : targets) {
+		auto itr = spawn_list.find(target_id);
+		if (itr == spawn_list.end() || !itr->second || itr->second == caster || !itr->second->IsEntity())
+			continue;
+
+		Entity* entity = (Entity*)itr->second;
+		SpellEffects* effects = entity->GetInfoStruct()->spell_effects;
+		entity->MSpellEffects.writelock(__FUNCTION__, __LINE__);
+		for (int i = 0; i < 45; i++) {
+			if (effects[i].spell_id == 0xFFFFFFFF || effects[i].caster != caster)
+				continue;
+
+			effects[i].caster = nullptr;
+			if (effects[i].spell && effects[i].spell->caster == caster)
+				effects[i].spell->caster = nullptr;
+		}
+		entity->MSpellEffects.releasewritelock(__FUNCTION__, __LINE__);
+	}
+	MSpawnList.releasereadlock(__FUNCTION__, __LINE__);
+}
+
 void ZoneServer::AddPendingDelete(Spawn* spawn) {
 	MSpawnDeleteList.writelock(__FUNCTION__, __LINE__);
 	spawn->SetDeletedSpawn(true);
@@ -1566,6 +1644,7 @@ void ZoneServer::DeleteSpawns(bool delete_all) {
 			if (spellProcess) {
 				spellProcess->RemoveCaster(spawn, true);
 			}
+			ClearFreedCasterFromSpellEffects(spawn);
 
 			MSpawnList.writelock(__FUNCTION__, __LINE__);
 			if(spawn->IsEntity() && movementMgr != nullptr) {

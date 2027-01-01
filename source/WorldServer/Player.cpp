@@ -3413,6 +3413,8 @@ void Player::AddSpellEffect(LuaSpell* luaspell, int32 override_expire_time){
 		effect->icon_backdrop = spell->GetSpellData()->icon_backdrop;
 		effect->tier = spell->GetSpellTier();
 		GetSpellEffectMutex()->releasewritelock(__FUNCTION__, __LINE__);
+		if (luaspell->caster->GetZone())
+			luaspell->caster->GetZone()->TrackSpellEffectCaster(luaspell->caster, this);
 		charsheet_changed = true;
 
 		if(luaspell->caster && luaspell->caster->IsPlayer() && luaspell->caster != this)
