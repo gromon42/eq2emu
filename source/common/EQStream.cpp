@@ -913,14 +913,17 @@ void EQStream::EQ2QueuePacket(EQ2Packet* app, bool attempted_combine){
 			MCombineQueueLock.unlock();
 		}
 		else{
+			// compression and RC4 advance per packet, and the client undoes them in sequence order: the sequence
+			// number (SequencedPush) must be taken under the same lock as the preparation, or the writer thread's
+			// CheckCombineQueue can prepare and push its own packet in between
 			MCombineQueueLock.lock();
 			PreparePacket(app);
-			MCombineQueueLock.unlock();
 #ifdef LE_DEBUG
 			printf( "After B in %s, line %i:\n", __FUNCTION__, __LINE__);
 			DumpPacket(app);
 #endif
 			SendPacket(app);
+			MCombineQueueLock.unlock();
 		}
 	}
 }
