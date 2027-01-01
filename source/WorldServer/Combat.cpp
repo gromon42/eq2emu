@@ -2101,21 +2101,27 @@ void Entity::SetAttackDelay(bool primary, bool ranged) {
 	float mod = CalculateAttackSpeedMod();
 	bool dual_wield = IsDualWield();
 
+	// the delays are int16 milliseconds: a 9.0 s weapon slowed by 75% (x4) would wrap to a negative delay and swing
+	// every tick, so the result is capped
+	auto delay = [mod](float weapon_delay) -> int16 {
+		return static_cast<int16>(std::clamp(weapon_delay / mod, 1.0f, 32000.0f));
+	};
+
 	//Note: Capping all attack speed increases at 125% normal speed (from function CalculateAttackSpeedMod())
 	//Add 33% longer delay if dual wielding
 	if(dual_wield && ! ranged) {
 		if(primary)
-			SetPrimaryAttackDelay((GetPrimaryWeaponDelay() * 1.33) / mod);
+			SetPrimaryAttackDelay(delay(GetPrimaryWeaponDelay() * 1.33f));
 		else
-			SetSecondaryAttackDelay((GetSecondaryWeaponDelay() * 1.33) / mod);
+			SetSecondaryAttackDelay(delay(GetSecondaryWeaponDelay() * 1.33f));
 	}
 	else {
 		if(primary)
-			SetPrimaryAttackDelay(GetPrimaryWeaponDelay() / mod);
+			SetPrimaryAttackDelay(delay(GetPrimaryWeaponDelay()));
 		else if(ranged)
-			SetRangeAttackDelay(GetRangeWeaponDelay() / mod);
+			SetRangeAttackDelay(delay(GetRangeWeaponDelay()));
 		else
-			SetSecondaryAttackDelay(GetSecondaryWeaponDelay() / mod);
+			SetSecondaryAttackDelay(delay(GetSecondaryWeaponDelay()));
 	}
 }
 
