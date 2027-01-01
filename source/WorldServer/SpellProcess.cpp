@@ -1080,9 +1080,9 @@ void SpellProcess::ChargeUpkeep(LuaSpell* spell) {
 	Client* client = ((Player*)caster)->GetClient();
 	if (client) {
 		if (data->power_upkeep > 0 && power < data->power_upkeep)
-			client->Message(CHANNEL_COLOR_RED, "Vous n'avez plus assez de puissance pour maintenir %s.", spell->spell->GetName());
+			client->Message(CHANNEL_COLOR_RED, "You do not have enough power to maintain %s.", spell->spell->GetName());
 		else
-			client->Message(CHANNEL_COLOR_RED, "Vous n'avez plus assez de santé pour maintenir %s.", spell->spell->GetName());
+			client->Message(CHANNEL_COLOR_RED, "You do not have enough health to maintain %s.", spell->spell->GetName());
 	}
 	LogWrite(SPELL__DEBUG, 0, "Spell", "%s can't pay the upkeep of %s (hp %i/%i, power %i/%i): cancelled.", caster->GetName(), spell->spell->GetName(), hp, data->hp_upkeep, power, data->power_upkeep);
 	AddSpellCancel(spell);
