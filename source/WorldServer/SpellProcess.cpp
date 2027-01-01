@@ -2597,9 +2597,18 @@ void SpellProcess::DropCastTimersOf(Spawn* spawn) {
 	}
 }
 
+bool SpellProcess::IsFriendlyGroupAOE(SpellData* data) {
+	if (!data || !data->friendly_spell)
+		return false;
+
+	return data->target_type == SPELL_TARGET_GROUP_AE || data->target_type == SPELL_TARGET_RAID_AE ||
+		data->spell_type == SPELL_TYPE_ALLGROUPTARGETS;
+}
+
 void SpellProcess::GetSpellTargets(LuaSpell* luaspell) 
 {
-	if (luaspell && luaspell->spell && luaspell->caster && luaspell->spell->GetSpellData()->max_aoe_targets == 0) 
+	if (luaspell && luaspell->spell && luaspell->caster &&
+		(luaspell->spell->GetSpellData()->max_aoe_targets == 0 || IsFriendlyGroupAOE(luaspell->spell->GetSpellData()))) 
 	{
 		int8 target_type = luaspell->spell->GetSpellData()->target_type;
 		int8 spell_type = luaspell->spell->GetSpellData()->spell_type;
@@ -3144,8 +3153,22 @@ bool SpellProcess::GetPlayerGroupTargets(Player* target, Spawn* caster, LuaSpell
 }
 
 void SpellProcess::GetSpellTargetsTrueAOE(LuaSpell* luaspell) {
+	// friendly group and raid spells take their targets from GetSpellTargets: the area search below picks hostile spawns
+	if (luaspell && luaspell->spell && IsFriendlyGroupAOE(luaspell->spell->GetSpellData()))
+		return;
+
 	if (luaspell && luaspell->caster && luaspell->spell && luaspell->spell->GetSpellData()->max_aoe_targets > 0) {
-		if(luaspell->caster->IsPlayer() && luaspell->spell->GetSpellData()->friendly_spell && luaspell->spell->GetSpellData()->affect_only_group_members) {
+		SpellData* data = luaspell->spell->GetSpellData();
+		if(luaspell->caster->IsPlayer() && data->friendly_spell && data->target_type == SPELL_TARGET_OTHER_GROUP_AE) {
+			// a friendly spell on a group: the targeted player (else the caster) and that player's group in range
+			Spawn* direct_target = luaspell->initial_target ? luaspell->caster->GetZone()->GetSpawnByID(luaspell->initial_target) : nullptr;
+			Player* group_of = (direct_target && direct_target->IsPlayer()) ? (Player*)direct_target : (Player*)luaspell->caster;
+			luaspell->initial_target = group_of->GetID();
+			luaspell->initial_target_char_id = group_of->GetCharacterID();
+			AddSelfAndPet(luaspell, group_of);
+			GetPlayerGroupTargets(group_of, luaspell->caster, luaspell, true, false);
+		}
+		else if(luaspell->caster->IsPlayer() && data->friendly_spell && data->affect_only_group_members) {
 			GetPlayerGroupTargets((Player*)luaspell->caster, luaspell->caster, luaspell);
 		}
 		else {
