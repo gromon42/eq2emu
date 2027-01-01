@@ -1530,6 +1530,35 @@ void ZoneServer::CloseSpawnLootWindow(Spawn* spawn) {
 		}
 	}
 }
+void ZoneServer::ClearFreedCasterFromSpellEffects(Spawn* caster) {
+	if (!caster || !caster->IsEntity())
+		return;
+
+	// An instant spell of spell book type NOT_SHOWN (a pet's nuke) stays on its targets' spell effects after its
+	// cast, on no active list and on no maintained list (duration 0), so RemoveCaster never sees it. A later recast
+	// on the same target, a despawn or a zone shutdown then reaches its caster through spell->caster.
+	MSpawnList.readlock(__FUNCTION__, __LINE__);
+	for (auto& entry : spawn_list) {
+		Spawn* spawn = entry.second;
+		if (!spawn || spawn == caster || !spawn->IsEntity())
+			continue;
+
+		Entity* entity = (Entity*)spawn;
+		entity->MSpellEffects.readlock(__FUNCTION__, __LINE__);
+		SpellEffects* effects = entity->GetInfoStruct()->spell_effects;
+		for (int i = 0; i < 45; i++) {
+			if (effects[i].spell_id == 0xFFFFFFFF || effects[i].caster != caster)
+				continue;
+
+			effects[i].caster = nullptr;
+			if (effects[i].spell && effects[i].spell->caster == caster)
+				effects[i].spell->caster = nullptr;
+		}
+		entity->MSpellEffects.releasereadlock(__FUNCTION__, __LINE__);
+	}
+	MSpawnList.releasereadlock(__FUNCTION__, __LINE__);
+}
+
 void ZoneServer::AddPendingDelete(Spawn* spawn) {
 	MSpawnDeleteList.writelock(__FUNCTION__, __LINE__);
 	spawn->SetDeletedSpawn(true);
@@ -1566,6 +1595,7 @@ void ZoneServer::DeleteSpawns(bool delete_all) {
 			if (spellProcess) {
 				spellProcess->RemoveCaster(spawn, true);
 			}
+			ClearFreedCasterFromSpellEffects(spawn);
 
 			MSpawnList.writelock(__FUNCTION__, __LINE__);
 			if(spawn->IsEntity() && movementMgr != nullptr) {
