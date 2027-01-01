@@ -2693,16 +2693,34 @@ float Entity::CalculateDPSMultiplier(){
 	return 1;
 }	
 
-void Entity::AddWard(int32 spellID, WardInfo* ward) {
-	if(MWardList.try_lock()) {
-		if (m_wardList.count(spellID) == 0) {
+bool Entity::AddWard(int32 spellID, WardInfo* ward) {
+	if (!ward)
+		return false;
+
+	if (MWardList.try_lock()) {
+		auto itr = m_wardList.find(spellID);
+		if (itr == m_wardList.end()) {
 			m_wardList[spellID] = ward;
 		}
+		else if (itr->second != ward) {
+			// nothing reads the old ward while the lock is held here
+			WardInfo* old_ward = itr->second;
+			itr->second = ward;
+			safe_delete(old_ward);
+		}
 		MWardList.unlock();
+		return true;
 	}
-	else if (m_wardList.count(spellID) == 0) {
+
+	// the lock is busy (CheckWards further up this thread, or another thread): a held ward may be in use there, so
+	// it is not replaced
+	if (m_wardList.count(spellID) == 0) {
 		m_wardList[spellID] = ward;
+		return true;
 	}
+
+	safe_delete(ward);
+	return false;
 }
 
 WardInfo* Entity::GetWard(int32 spellID) {
@@ -2845,7 +2863,7 @@ int32 Entity::CheckWards(Entity* attacker, int32 damage, int8 damage_type) {
 				ward->DamageLeft -= damageToAbsorb;
 
 				spell->damage_remaining = ward->DamageLeft;
-				if (spell->caster->IsPlayer())
+				if (spell->caster && spell->caster->IsPlayer())
 					ClientPacketFunctions::SendMaintainedExamineUpdate(((Player*)spell->caster)->GetClient(), spell->slot_pos, ward->DamageLeft, 1);
 
 				if (!redirectDamage)
@@ -2862,7 +2880,7 @@ int32 Entity::CheckWards(Entity* attacker, int32 damage, int8 damage_type) {
 				{
 					Client* client = this->GetClient();
 					if(client) {
-						client->Message(CHANNEL_COMBAT, "%s intercepted some of the damage intended for you!", spell->caster->GetName());
+						client->Message(CHANNEL_COMBAT, "%s intercepted some of the damage intended for you!", spell->caster ? spell->caster->GetName() : "Someone");
 					}
 				}
 				if (spell->caster && spell->caster->IsPlayer())
@@ -2881,10 +2899,10 @@ int32 Entity::CheckWards(Entity* attacker, int32 damage, int8 damage_type) {
 			ward->HitCount++; // increment hit count
 			ward->RoundTriggered = true;
 			
-			if (ward->MaxHitCount && spell->num_triggers && spell->caster->GetZone())
+			if (ward->MaxHitCount && spell->num_triggers)
 			{
 				spell->num_triggers--;
-				if(spell->caster->IsPlayer()) {
+				if(spell->caster && spell->caster->IsPlayer()) {
 					ClientPacketFunctions::SendMaintainedExamineUpdate(((Player*)spell->caster)->GetClient(), spell->slot_pos, spell->num_triggers, 0);
 				}
 			}

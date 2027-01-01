@@ -6651,14 +6651,15 @@ int EQ2Emu_lua_AddWard(lua_State* state) {
 		if (!target)
 			continue;
 		if (target->IsEntity()) {
-			if(spell->is_loaded_recast && ((Entity*)target)->GetWard(spell->spell->GetSpellID())) // recast of spell, skip readding ward if they have it
+			// a reloaded spell keeps the ward its target still holds, which now belongs to this spell
+			WardInfo* held_ward = ((Entity*)target)->GetWard(spell->spell->GetSpellID());
+			if(spell->is_loaded_recast && held_ward) {
+				held_ward->Spell = spell;
+				spell->AddWardHolder(target->GetID());
 				continue;
-				
-			// If the ward is already active remove it
-			if (((Entity*)target)->GetWard(spell->spell->GetSpellID()))
-				((Entity*)target)->RemoveWard(spell->spell->GetSpellID());
+			}
 
-			// Create new ward info
+			// Create new ward info; AddWard replaces a ward already held for this spell id
 			WardInfo* ward = new WardInfo;
 			ward->Spell = spell;
 			ward->BaseDamage = damage;
@@ -6696,12 +6697,14 @@ int EQ2Emu_lua_AddWard(lua_State* state) {
 			
 			ward->DeleteWard = false;
 			// Add the ward to the entity
-			((Entity*)target)->AddWard(spell->spell->GetSpellID(), ward);
-			ward_was_added = true;
+			if (((Entity*)target)->AddWard(spell->spell->GetSpellID(), ward)) {
+				spell->AddWardHolder(target->GetID());
+				ward_was_added = true;
+			}
 		}
 	}
 
-	if (ward_was_added && spell->caster->IsPlayer()) {
+	if (ward_was_added && spell->caster && spell->caster->IsPlayer()) {
 		spell->had_dmg_remaining = true;
 		ClientPacketFunctions::SendMaintainedExamineUpdate(((Player*)spell->caster)->GetClient(), spell->slot_pos, damage, 1);
 	}
@@ -6845,9 +6848,13 @@ int EQ2Emu_lua_RemoveWard(lua_State* state) {
 	Spawn* target = 0;
 	for (int32 id : spell->GetTargets()) {
 		target = zone->GetSpawnByID(id);
-		if (target && target->IsEntity()) {
+		if (!target || !target->IsEntity())
+			continue;
+
+		// a ward held for this spell id may be another caster's, which replaced this spell's
+		WardInfo* ward = ((Entity*)target)->GetWard(spell->spell->GetSpellID());
+		if (ward && ward->Spell == spell)
 			((Entity*)target)->RemoveWard(spell->spell->GetSpellID());
-		}
 	}
 
 	return 0;

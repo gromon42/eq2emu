@@ -1207,8 +1207,12 @@ void PlayerGroupManager::UpdateGroupBuffs() {
 						if (!rule_manager.GetGlobalRule(R_Spells, EnableCrossZoneGroupBuffs)->GetInt8() &&
 							(group_member->GetZone() != caster->GetZone() || caster->GetDistance(group_member) > spell->GetSpellData()->radius)) {
 							if (has_effect) {
+								// the member leaves the spell's targets here, so the spell's end no longer reaches it:
+								// its ward and procs would outlive the spell
 								group_member->RemoveSpellEffect(luaspell);
 								group_member->RemoveSpellBonus(luaspell);
+								group_member->RemoveWard(luaspell);
+								group_member->RemoveProc(0, luaspell);
 								group_member->RemoveSkillBonus(spell->GetSpellID());
 								if (client) {
 									packet = ((Player*)group_member)->GetSkills()->GetSkillPacket(client->GetVersion());
@@ -1222,10 +1226,14 @@ void PlayerGroupManager::UpdateGroupBuffs() {
 									if (pet) {
 										pet->RemoveSpellEffect(luaspell);
 										pet->RemoveSpellBonus(luaspell);
+										pet->RemoveWard(luaspell);
+										pet->RemoveProc(0, luaspell);
 									}
 									if (charmed_pet) {
 										charmed_pet->RemoveSpellEffect(luaspell);
 										charmed_pet->RemoveSpellBonus(luaspell);
+										charmed_pet->RemoveWard(luaspell);
+										charmed_pet->RemoveProc(0, luaspell);
 									}
 								}
 							}
