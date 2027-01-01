@@ -719,14 +719,14 @@ struct ItemStatsValues{
 	sint16			beneficialcritchance;
 	sint16			critbonus;
 	sint16			potency;
-	sint16			hategainmod;
+	float			hategainmod;
 	sint16			abilityreusespeed;
 	sint16			abilitycastingspeed;
 	sint16			abilityrecoveryspeed;
 	sint16			spellreusespeed;
 	sint16			spellmultiattackchance;
-	sint16			dps;
-	sint16			attackspeed;
+	float			dps;
+	float			attackspeed;
 	sint16			multiattackchance;
 	sint16			flurry;
 	sint16			aeautoattackchance;
