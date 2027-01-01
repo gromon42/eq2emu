@@ -1328,6 +1328,8 @@ void Entity::AddSpellEffect(LuaSpell* luaspell, int32 override_expire_time){
 		effect->icon_backdrop = spell->GetSpellData()->icon_backdrop;
 		effect->tier = spell->GetSpellTier();
 		MSpellEffects.releasewritelock(__FUNCTION__, __LINE__);
+		if (luaspell->caster->GetZone())
+			luaspell->caster->GetZone()->TrackSpellEffectCaster(luaspell->caster, this);
 		changed = true;
 		info_changed = true;
 		AddChangedZoneSpawn();
