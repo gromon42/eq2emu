@@ -365,6 +365,9 @@ public:
 	/// <summary>Gets targets for a true aoe spell (not an encounter ae) and adds them to the LuaSpell targets array</summary>
 	/// <param name='luaspell'>LuaSpell to get the targets for</param>
 	static void GetSpellTargetsTrueAOE(LuaSpell* luaspell);
+	/// <summary>True for a friendly group or raid spell: GetSpellTargets picks the caster's group and raid, never the
+	/// spawns around the caster, even when the spell has an area target count</summary>
+	static bool IsFriendlyGroupAOE(SpellData* data);
 
 	/// <summary>Applies or removes passive spells, bypasses the spell queue and treats the spell as an insta cast spell</summary>
 	/// <param name='spell'>The passive spell to apply or remove</param>
