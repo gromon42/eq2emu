@@ -851,6 +851,8 @@ EQ2Packet* PlayerInfo::serialize(int16 version) {
 		packet->setDataByName("spell_prop_redlight", info_struct->get_redlight());
 		packet->setDataByName("spell_prop_greenlight", info_struct->get_greenlight());
 		packet->setDataByName("spell_prop_bluelight", info_struct->get_bluelight());
+		// the 546 sheet has no hate_mod field: its hate gain line reads this one
+		packet->setDataByName("spell_prop_hategainmod", static_cast<sint32>(info_struct->get_hate_mod()));
 		packet->setDataByName("breathe_underwater", info_struct->get_breathe_underwater());
 
 		int32 expireTimestamp = 0;

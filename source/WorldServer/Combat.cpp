@@ -2457,7 +2457,7 @@ sint32 Entity::CalculateHateAmount(Spawn* target, sint32 amt) {
 
 	amt = CalculateFormulaByStat(amt, ITEM_STAT_ABILITY_MODIFIER);
 	
-	float multiplier = 1.0f + (GetInfoStruct()->get_hate_mod() / 100.0f);
+	float multiplier = std::max(0.0f, 1.0f + (GetInfoStruct()->get_hate_mod() / 100.0f));
 	amt = static_cast<sint32>(amt * multiplier);
 	
 	return amt;

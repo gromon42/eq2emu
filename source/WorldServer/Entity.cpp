@@ -2686,6 +2686,10 @@ float Entity::CalculateDPSMultiplier(){
 		else
 			return (((dps - 900) * .01 + 165) / 100 + 1);
 	}
+	// a DPS debuff lowers auto-attack damage by its percent; add_dps keeps it at -75 or above
+	if (dps < 0)
+		return std::max(0.0f, 1.0f + dps / 100.0f);
+
 	return 1;
 }	
 
