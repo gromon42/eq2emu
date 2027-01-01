@@ -193,6 +193,25 @@ struct LuaSpell{
 	
 	std::unordered_set<std::string> modified_fields; 
 	mutable std::shared_mutex spell_modify_mutex;
+
+	// entities given a ward by this spell (EQ2Emu_lua_AddWard), kept when they leave the target list:
+	// SpellProcess::DeleteActiveSpell takes the ward off each of them before the spell is freed
+	std::mutex ward_holders_mutex;
+	std::set<int32> ward_holders;
+
+	/// Records an entity that holds a ward of this spell.
+	void AddWardHolder(int32 spawn_id) {
+		std::lock_guard<std::mutex> lock(ward_holders_mutex);
+		ward_holders.insert(spawn_id);
+	}
+
+	/// Returns the recorded ward holders and clears the record.
+	std::set<int32> TakeWardHolders() {
+		std::lock_guard<std::mutex> lock(ward_holders_mutex);
+		std::set<int32> ret;
+		ret.swap(ward_holders);
+		return ret;
+	}
 	
 	void AddTarget(int32 target_id) {
 		std::unique_lock lock(targets_mutex);

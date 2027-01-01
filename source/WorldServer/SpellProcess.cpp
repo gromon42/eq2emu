@@ -3731,6 +3731,13 @@ void SpellProcess::DeleteActiveSpell(LuaSpell* spell, bool skipRemoveCurrent) {
 			if(target)
 				lua_interface->RemoveSpawnFromSpell(spell, target);
 		}
+
+		// a ward holder that left the target list (a group member out of range) still holds the ward
+		for (int32 id : spell->TakeWardHolders()) {
+			Spawn* holder = spell->zone->GetSpawnByID(id);
+			if(holder && holder->IsEntity())
+				((Entity*)holder)->RemoveWard(spell);
+		}
 	}
 	if	(spell->caster) {
 		((Entity*)spell->caster)->RemoveMaintainedSpell(spell);
