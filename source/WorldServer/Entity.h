@@ -1962,6 +1962,8 @@ public:
 	/// Returns the number of effects removed.
 	int8 DispelBeneficialByType(int32 dispel_levels, int8 det_type, string dispel_name, Entity* caster);
 	vector<DetrimentalEffects>* GetDetrimentalSpellEffects();
+	/// <summary>Drops a freed caster from this entity's detrimental effects, which keep their own caster pointer</summary>
+	void ClearDetrimentalCaster(Spawn* caster);
 	void RemoveEffectsFromLuaSpell(LuaSpell* spell);
 	virtual void RemoveSkillBonus(int32 spell_id);
 

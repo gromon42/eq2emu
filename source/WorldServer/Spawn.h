@@ -1388,6 +1388,9 @@ public:
 
 	void SetDeletedSpawn(bool val) { deleted_spawn = val; }
 	bool IsDeletedSpawn() { return deleted_spawn; }
+	// removed from its zone and waiting for the delete timer to free it; a player is also flagged deleted while it
+	// zones or reloads, and comes back, so it is left out
+	bool IsRemovedNonPlayer() { return deleted_spawn && !IsPlayer(); }
 	
 	
 	int32 InsertRegionToSpawn(Region_Node* node, ZBSP_Node* bsp_root, WaterRegionType regionType, bool in_region = true);

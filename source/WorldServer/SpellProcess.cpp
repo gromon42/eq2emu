@@ -273,7 +273,15 @@ void SpellProcess::Process(){
 						if (cast_timer->spell && cast_timer->spell->caster)
 							cast_timer->spell->caster->IsCasting(false);
 						cast_timer->delete_timer = true;
-						CastProcessedSpell(cast_timer->spell, false, cast_timer->in_heroic_opp);
+
+						LuaSpell* timed_spell = cast_timer->spell;
+						bool caster_removed = timed_spell->caster && timed_spell->caster->IsRemovedNonPlayer();
+						if (!CastProcessedSpell(timed_spell, false, cast_timer->in_heroic_opp) && caster_removed) {
+							// refused because its caster was removed: cleaned up as the instant path cleans up a refused cast
+							RemoveSpellScriptTimerBySpell(timed_spell);
+							DeleteSpell(timed_spell);
+							cast_timer->spell = nullptr;
+						}
 					}
 					else if (cast_timer->entity_command) {
 						cast_timer->delete_timer = true;
@@ -780,6 +788,9 @@ bool SpellProcess::CastPassives(Spell* spell, Entity* caster, bool remove) {
 
 bool SpellProcess::CastInstant(Spell* spell, Entity* caster, Entity* target, bool remove, bool passive) {
 	LuaSpell* lua_spell = 0;
+
+	if (!remove && caster && caster->IsRemovedNonPlayer())
+		return false;
 
 	if(lua_interface)
 		lua_spell = lua_interface->GetSpell(spell->GetSpellData()->lua_script.c_str());
@@ -1305,6 +1316,11 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 {
 	if((customSpell != 0 || spell != 0) && caster)
 	{
+		// a removed NPC stays listed until its delete timer frees it: a spell it started now would outlive the
+		// cleanup RemoveSpawn already ran, with the NPC as its caster
+		if (!customSpell && caster->IsRemovedNonPlayer())
+			return;
+
 		Client* client = 0;
 		//int16 version = 0;
 
@@ -1998,6 +2014,10 @@ void SpellProcess::ProcessEntityCommand(ZoneServer* zone, EntityCommand* entity_
 bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_heroic_opp){
 	if(!spell || !spell->caster || !spell->spell || spell->interrupted)
 		return false;
+
+	// a cast queued or started by a script before RemoveSpawn does not land once its NPC caster is removed
+	if(!passive && spell->caster->IsRemovedNonPlayer())
+		return false;
 	
 	if(spell->spell->GetSpellData()->duration1 > 0){
 		AddActiveSpell(spell);
@@ -2629,7 +2649,7 @@ void SpellProcess::GetSpellTargets(LuaSpell* luaspell)
 								else if (secondary_target && secondary_target->IsPet() && ((NPC*)secondary_target)->GetOwner() && ((NPC*)secondary_target)->GetOwner()->IsPlayer())
 									implied = true;
 							}
-							else if (target->IsPet() && ((Entity*)target)->GetOwner()->IsPlayer())
+							else if (target->IsPet() && ((Entity*)target)->GetOwner() && ((Entity*)target)->GetOwner()->IsPlayer())
 							{
 								luaspell->initial_target = target->GetID();
 								luaspell->initial_target_char_id = (target && target->IsPlayer()) ? ((Player*)target)->GetCharacterID() : 0;
