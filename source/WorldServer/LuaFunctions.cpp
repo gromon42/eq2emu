@@ -9926,7 +9926,7 @@ int EQ2Emu_lua_CancelSpell(lua_State* state) {
 		return 0;
 	}
 
-	spell->zone->GetSpellProcess()->AddSpellCancel(spell);
+	spell->zone->GetSpellProcess()->AddSpellCancel(spell, "lua CancelSpell");
 
 	return 0;
 }
@@ -10161,7 +10161,7 @@ int EQ2Emu_lua_RemoveTriggerFromSpell(lua_State* state) {
 	if (remove_count >= spell->num_triggers) {
 		spell->num_triggers = 0;
 		if (spell->cancel_after_all_triggers)
-			spell->zone->GetSpellProcess()->AddSpellCancel(spell);
+			spell->zone->GetSpellProcess()->AddSpellCancel(spell, "RemoveTriggerFromSpell");
 	}
 	else {
 		spell->num_triggers -= remove_count;

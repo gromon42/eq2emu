@@ -1085,7 +1085,7 @@ void SpellProcess::ChargeUpkeep(LuaSpell* spell) {
 			client->Message(CHANNEL_COLOR_RED, "Vous n'avez plus assez de santé pour maintenir %s.", spell->spell->GetName());
 	}
 	LogWrite(SPELL__DEBUG, 0, "Spell", "%s can't pay the upkeep of %s (hp %i/%i, power %i/%i): cancelled.", caster->GetName(), spell->spell->GetName(), hp, data->hp_upkeep, power, data->power_upkeep);
-	AddSpellCancel(spell);
+	AddSpellCancel(spell, "upkeep");
 }
 
 bool SpellProcess::CheckConcentration(LuaSpell* spell) {
@@ -3663,7 +3663,13 @@ void SpellProcess::KillHOBySpawnID(int32 spawn_id, Spawn* dead) {
 	MGroupHO.releasewritelock(__FUNCTION__, __LINE__);
 }
 
-void SpellProcess::AddSpellCancel(LuaSpell* spell){
+void SpellProcess::AddSpellCancel(LuaSpell* spell, const char* source){
+	// temporary: traces who cancels a spell (NPC fear cancelled at once)
+	if (spell && spell->spell) {
+		LogWrite(SPELL__INFO, 0, "Spell", "SpellProcess::AddSpellCancel Spell: %s, Caster: %s, Source: %s.",
+			spell->spell->GetName(), spell->caster ? spell->caster->GetName() : "none", source ? source : "unknown");
+	}
+
 	MSpellCancelList.writelock(__FUNCTION__, __LINE__);
 	SpellCancelList.push_back(spell);
 	MSpellCancelList.releasewritelock(__FUNCTION__, __LINE__);

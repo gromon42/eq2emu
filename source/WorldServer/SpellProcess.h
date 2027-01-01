@@ -439,7 +439,7 @@ public:
 	/// <summary>Reads the encounter of the heroic opportunity the client takes part in (solo first, then group).</summary>
 	HeroicOPEncounter GetHeroicOPEncounter(Client* client);
 
-	void AddSpellCancel(LuaSpell* spell);
+	void AddSpellCancel(LuaSpell* spell, const char* source = "unknown");
 	/// <summary>True when the spell is queued for cancel (CancelSpell from its script, among others) and not yet cancelled</summary>
 	bool IsSpellCancelQueued(LuaSpell* spell);
 

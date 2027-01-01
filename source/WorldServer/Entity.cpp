@@ -182,7 +182,7 @@ void Entity::RemoveSpells(bool unfriendlyOnly)
 		{
 			if(!unfriendlyOnly || (unfriendlyOnly && GetInfoStruct()->maintained_effects[i].spell && 
 				!GetInfoStruct()->maintained_effects[i].spell->spell->GetSpellData()->friendly_spell))
-				GetZone()->GetSpellProcess()->AddSpellCancel(GetInfoStruct()->maintained_effects[i].spell);
+				GetZone()->GetSpellProcess()->AddSpellCancel(GetInfoStruct()->maintained_effects[i].spell, unfriendlyOnly ? "RemoveSpells(ClearEncounter)" : "RemoveSpells(all)");
 		}
 	}
 	// RemoveSpellEffect shifts the later effects down one slot: walk from the end so none is skipped
@@ -3320,7 +3320,7 @@ void Entity::CancelAllStealth() {
 			continue;
 		
 		if (spell->caster == this)
-			GetZone()->GetSpellProcess()->AddSpellCancel(spell);
+			GetZone()->GetSpellProcess()->AddSpellCancel(spell, "CancelAllStealth");
 		else{
 			GetZone()->RemoveTargetFromSpell(spell, this);
 			RemoveSpellEffect(spell);
@@ -3335,7 +3335,7 @@ void Entity::CancelAllStealth() {
 			continue;
 		
 		if (spell->caster == this)
-			GetZone()->GetSpellProcess()->AddSpellCancel(spell);
+			GetZone()->GetSpellProcess()->AddSpellCancel(spell, "CancelAllStealth");
 		else{
 			GetZone()->RemoveTargetFromSpell(spell, this);
 			RemoveSpellEffect(spell);
@@ -3463,7 +3463,7 @@ void Entity::BreakFeign() {
 	// as CancelAllStealth: the caster's own spell is cancelled (remove() runs, the buff leaves the bar);
 	// a spell someone else cast on this entity only drops this target
 	if (spell->caster == this)
-		zone->GetSpellProcess()->AddSpellCancel(spell);
+		zone->GetSpellProcess()->AddSpellCancel(spell, "BreakFeign");
 	else {
 		zone->RemoveTargetFromSpell(spell, this);
 		RemoveSpellEffect(spell);
