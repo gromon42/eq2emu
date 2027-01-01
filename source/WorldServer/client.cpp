@@ -8287,7 +8287,7 @@ void Client::GrantQuestRewardSpells(Quest* quest) {
 			player->AddSpellBookEntry(spell_id, tier, player->GetFreeSpellBookSlot(spell->GetSpellData()->spell_book_type), spell->GetSpellData()->spell_book_type, spell->GetSpellData()->linked_timer, true);
 		player->UnlockSpell(spell);
 		SendSpellUpdate(spell);
-		Message(CHANNEL_REWARD, "Vous apprenez %s.", spell->GetName());
+		Message(CHANNEL_REWARD, "You have learned %s.", spell->GetName());
 		LogWrite(CCLIENT__DEBUG, 0, "Client", "%s learns spell %u tier %u from quest %u", player->GetName(), spell_id, tier, quest->GetQuestID());
 		granted = true;
 	}
