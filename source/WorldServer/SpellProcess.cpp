@@ -101,6 +101,21 @@ void SpellProcess::RemoveCaster(Spawn* caster, bool lock_spell_process){
 	}
 	if(lock_spell_process)
 		MSpellProcess.unlock();
+
+	// an instant spell kept as an effect (spell book type NOT_SHOWN, e.g. a pet's nuke) is on no active list, only
+	// on its caster's maintained list and its targets' effects: a later recast on the same target deletes it and
+	// would reach its caster after the caster is freed
+	if (!caster->IsEntity())
+		return;
+
+	Entity* entity = (Entity*)caster;
+	entity->MMaintainedSpells.readlock(__FUNCTION__, __LINE__);
+	for (int i = 0; i < NUM_MAINTAINED_EFFECTS; i++) {
+		LuaSpell* spell = entity->GetInfoStruct()->maintained_effects[i].spell;
+		if (spell && spell->caster == caster)
+			spell->caster = nullptr;
+	}
+	entity->MMaintainedSpells.releasereadlock(__FUNCTION__, __LINE__);
 }
 
 void SpellProcess::RemoveAllSpells(bool reload_spells){
