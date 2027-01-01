@@ -277,6 +277,8 @@ enum SUBSPAWN_TYPES {
 // need to attempt to clean this up and add xml comments, remove unused code, find a logical way to sort the functions maybe by get/set/process/add etc...
 class ZoneServer {
 public:
+	/// Records that caster put a spell effect on target, so the effect stops pointing at caster when caster is freed.
+	void	TrackSpellEffectCaster(Spawn* caster, Spawn* target);
 	ZoneServer(const char* file);
     ~ZoneServer();
 	
@@ -829,6 +831,7 @@ private:
 	void	RemoveSpawnSupportFunctions(Spawn* spawn, bool lock_spell_process = false, bool shutdown = false);	// never used outside zone server
 	void	ReloadTransporters();																				// never used outside zone server
 	void	DeleteSpawns(bool delete_all);																		// never used outside zone server
+	void	ClearFreedCasterFromSpellEffects(Spawn* caster);											// a freed spawn stays the caster of no spell effect
 	void	AddPendingDelete(Spawn* spawn);																		// never used outside zone server
 	void	ClearDeadSpawns();																					// never used outside zone server
 	void	RemoveChangedSpawn(Spawn* spawn);																	// never used outside zone server
@@ -1076,6 +1079,12 @@ private:
 	std::map<int32, int32> lua_queued_state_commands;
 	std::map<int32, std::map<std::string, float>> lua_spawn_update_command;
 	std::mutex MLuaQueueStateCmd;
+
+	// Spawn ids of the targets each caster put a spell effect on, and the reverse. A pair is dropped when either
+	// spawn is freed, so both maps stay bounded by the live spawns of the zone.
+	std::mutex MSpellEffectCasters;
+	std::map<int32, std::set<int32>> spell_effect_targets_by_caster;
+	std::map<int32, std::set<int32>> spell_effect_casters_by_target;
 	
 	mutable std::shared_mutex MIgnoredWidgets;
 	std::map<int32, bool> ignored_widgets;
