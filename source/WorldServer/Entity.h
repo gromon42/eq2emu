@@ -1889,7 +1889,9 @@ public:
 	/// <summary>Add a ward to the entities ward list</summary>
 	/// <param name='spellID'>Spell id of the ward to add</param>
 	/// <param name='ward'>WardInfo* of the ward we are adding</parma>
-	void AddWard(int32 spellID, WardInfo* ward);
+	/// <returns>true when the entity holds the ward; false when it could not be added, and the ward is then freed</returns>
+	/// A ward already held for that spell id (another caster's, or a recast) is replaced and freed.
+	bool AddWard(int32 spellID, WardInfo* ward);
 
 	/// <summary>Gets ward info for the given spell id</summary>
 	/// <param name='spellID'>The spell id of the ward we want to get</param>
