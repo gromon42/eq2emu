@@ -2442,18 +2442,18 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 						if (spell) {
 							int8 scribe_error = spell->GetScribeError(client->GetPlayer());
 							if(scribe_error == SCRIBE_WRONG_CLASS) {
-								client->SimpleMessage(CHANNEL_COLOR_RED, "Votre classe ne peut pas apprendre ce sort.");
+								client->SimpleMessage(CHANNEL_COLOR_RED, "Your class cannot learn this spell.");
 								break;
 							}
 							if(scribe_error != SCRIBE_ALLOWED) {
-								client->SimpleMessage(CHANNEL_COLOR_RED, "Vous n'avez pas le niveau requis pour apprendre ce sort.");
+								client->SimpleMessage(CHANNEL_COLOR_RED, "You are not high enough level to learn this spell.");
 								break;
 							}
 							int16 tier_up = player->GetTierUp(spell->GetSpellTier());
 							if (rule_manager.GetZoneRule(client->GetCurrentZoneID(), R_Spells, RequirePreviousTierScribe)->GetInt8() && !player->HasSpell(spell->GetSpellID(), tier_up, false, true))
 								client->SimpleMessage(CHANNEL_COLOR_RED, "You have not scribed the required previous version of this ability.");
 							else if (player->HasSpell(spell->GetSpellID(), spell->GetSpellTier(), true))
-								client->SimpleMessage(CHANNEL_COLOR_RED, "Vous connaissez déjà ce sort à un rang égal ou supérieur.");
+								client->SimpleMessage(CHANNEL_COLOR_RED, "You already know this spell at an equal or higher rank.");
 							else {
 								old_slot = player->GetSpellSlot(spell->GetSpellID());
 								player->RemoveSpellBookEntry(spell->GetSpellID());
@@ -2471,7 +2471,7 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 							}
 						}
 						else {
-							client->SimpleMessage(CHANNEL_COLOR_RED, "Ce parchemin ne sert plus : ce sort n'existe pas dans notre version du jeu.");
+							client->SimpleMessage(CHANNEL_COLOR_RED, "This scroll has no use: its spell does not exist on this server.");
 							LogWrite(COMMAND__ERROR, 0, "Command", "Unknown spell ID: %u and tier: %u", item->skill_info->spell_id, item->skill_info->spell_tier);
 						}
 					}

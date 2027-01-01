@@ -5611,7 +5611,7 @@ bool Player::AcceptQuestReward(int32 item_id, int32 selectable_item_id) {
 	}
 	else if (refused) {
 		// the quest reward stays pending: show the window again so a real choice can be made
-		client->SimpleMessage(CHANNEL_COLOR_RED, "Cette récompense ne fait pas partie des choix proposés.");
+		client->SimpleMessage(CHANNEL_COLOR_RED, "That reward is not one of the choices offered.");
 		client->DisplayQuestComplete(refused, refused->GetQuestTemporaryState(), refused->GetQuestTemporaryDescription());
 	}
 	MPlayerQuests.releasereadlock(__FUNCTION__, __LINE__);

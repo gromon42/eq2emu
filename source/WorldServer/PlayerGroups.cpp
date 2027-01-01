@@ -384,7 +384,7 @@ bool PlayerGroup::ShareQuestWithGroup(Client* quest_sharer, Quest* quest) {
 			if (quest_sharer != info->client && info->client->GetPlayer()->HasAnyQuest(quest->GetQuestID()) == 0) {
 				// the checks a quest giver makes before offering (level, class, race, prerequisite quests, faction...)
 				if (!info->client->GetPlayer()->CanReceiveQuest(quest->GetQuestID())) {
-					quest_sharer->Message(CHANNEL_COLOR_YELLOW, "%s ne peut pas recevoir la quête %s.", info->client->GetPlayer()->GetName(), quest->GetName());
+					quest_sharer->Message(CHANNEL_COLOR_YELLOW, "%s cannot receive the quest %s.", info->client->GetPlayer()->GetName(), quest->GetName());
 					continue;
 				}
 				info->client->AddPendingQuest(new Quest(quest));
