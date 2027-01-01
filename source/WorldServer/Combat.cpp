@@ -582,6 +582,12 @@ bool Entity::SpellAttack(Spawn* victim, float distance, LuaSpell* luaspell, int8
 	// effects rolled before cast(): the damage roll only decides the damage, so a miss does not cancel the effects
 	if(luaspell->effect_rolled && !is_tick)
 		luaspell->damage_rolls[victim->GetID()] = (hit_result == DAMAGE_PACKET_RESULT_SUCCESSFUL);
+
+	// a combat art not rolled before cast(): its first hit roll on each target decides the whole art there
+	bool art_first_roll = !luaspell->effect_rolled && !is_tick && spell->GetSpellData()->type == SPELL_BOOK_TYPE_COMBAT_ART &&
+		luaspell->damage_rolls.count(victim->GetID()) == 0;
+	if(art_first_roll)
+		luaspell->damage_rolls[victim->GetID()] = (hit_result == DAMAGE_PACKET_RESULT_SUCCESSFUL);
 	
 	bool successful_hit = true;
 	if(hit_result == DAMAGE_PACKET_RESULT_SUCCESSFUL) {
@@ -602,6 +608,13 @@ bool Entity::SpellAttack(Spawn* victim, float distance, LuaSpell* luaspell, int8
 		successful_hit = false;
 		if(hit_result == DAMAGE_PACKET_RESULT_RESIST && !luaspell->effect_rolled)
 			luaspell->resisted = true;
+		// a combat art whose first hit on a target misses, or is dodged, parried or blocked, carries none of its
+		// other effects on that target: no stun, debuff, hate, sub-cast, interrupt or later damage (per target)
+		if(art_first_roll) {
+			luaspell->AddEffectResisted(victim->GetID());
+			if(luaspell->AllTargetsResisted())
+				luaspell->resisted = true;
+		}
 		if(victim->IsNPC())
 			((NPC*)victim)->AddHate(this, 5);
 		luaspell->last_spellattack_hit = false;
