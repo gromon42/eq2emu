@@ -3057,7 +3057,6 @@ void Entity::CureDetrimentByType(int8 cure_count, int8 det_type, string cure_nam
 	int8 caster_class1 = 0;
 	int8 caster_class2 = 0;
 	int8 caster_class3 = 0;
-	InfoStruct* info_struct = 0;
 	bool pass_level_check = false;
 
 	MDetriments.readlock(__FUNCTION__, __LINE__);
@@ -3065,7 +3064,6 @@ void Entity::CureDetrimentByType(int8 cure_count, int8 det_type, string cure_nam
 		det = &det_list->at(i);
 		if (det && det->det_type == det_type && !det->incurable){
 			levels = det->spell->spell->GetSpellLevels();
-			info_struct = det->caster->GetInfoStruct();
 			pass_level_check = false;
 			bool has_level_checks = false;
 			for (int32 x = 0; x < levels->size(); x++){
@@ -3112,7 +3110,6 @@ void Entity::CureDetrimentByControlEffect(int8 cure_count, int8 control_type, st
 	int8 caster_class1 = 0;
 	int8 caster_class2 = 0;
 	int8 caster_class3 = 0;
-	InfoStruct* info_struct = 0;
 	bool pass_level_check = false;
 
 	MDetriments.readlock(__FUNCTION__, __LINE__);
@@ -3120,7 +3117,6 @@ void Entity::CureDetrimentByControlEffect(int8 cure_count, int8 control_type, st
 		det = &det_list->at(i);
 		if (det && det->control_effect == control_type && !det->incurable){
 			levels = det->spell->spell->GetSpellLevels();
-			info_struct = det->caster->GetInfoStruct();
 			pass_level_check = false;
 			for (int32 x = 0; x < levels->size(); x++){
 				int8 use_classic_lvls = rule_manager.GetGlobalRule(R_Spells, UseClassicSpellLevel)->GetInt8();
@@ -3261,6 +3257,20 @@ int8 Entity::GetDetCount() {
 
 vector<DetrimentalEffects>* Entity::GetDetrimentalSpellEffects() {
 	return &detrimental_spell_effects;
+}
+
+void Entity::ClearDetrimentalCaster(Spawn* caster) {
+	if (!caster)
+		return;
+
+	MDetriments.writelock(__FUNCTION__, __LINE__);
+	for (DetrimentalEffects& det : detrimental_spell_effects) {
+		if (det.caster == caster)
+			det.caster = nullptr;
+		if (det.spell && det.spell->caster == caster)
+			det.spell->caster = nullptr;
+	}
+	MDetriments.releasewritelock(__FUNCTION__, __LINE__);
 }
 
 void Entity::AddDetrimentalSpell(LuaSpell* luaspell, int32 override_expire_timestamp){
