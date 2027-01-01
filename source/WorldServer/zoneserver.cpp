@@ -1311,9 +1311,12 @@ void ZoneServer::CheckRemoveSpawnFromClient(Spawn* spawn) {
 bool ZoneServer::CombatProcess(Spawn* spawn) {
 	bool ret = true;
 
-	if (spawn && spawn->IsEntity())
+	if (!spawn || spawn->IsRemovedNonPlayer())
+		return ret;
+
+	if (spawn->IsEntity())
 		((Entity*)spawn)->ProcessCombat();
-	if (spawn && !spawn->Alive() && !spawn->IsLootDispensed()) {
+	if (!spawn->Alive() && !spawn->IsLootDispensed()) {
 		LootProcess(spawn);
 	}
 
@@ -1604,6 +1607,8 @@ void ZoneServer::ClearFreedCasterFromSpellEffects(Spawn* caster) {
 				effects[i].spell->caster = nullptr;
 		}
 		entity->MSpellEffects.releasewritelock(__FUNCTION__, __LINE__);
+
+		entity->ClearDetrimentalCaster(caster);
 	}
 	MSpawnList.releasereadlock(__FUNCTION__, __LINE__);
 }
@@ -2045,7 +2050,7 @@ bool ZoneServer::SpawnProcess(){
 					break;
 
 				Spawn* spawn = itr->second;
-				if (spawn) {
+				if (spawn && !spawn->IsRemovedNonPlayer()) {
 					// Process spawn movement
 					if (movement) {
 						spawn->ProcessMovement(true);
