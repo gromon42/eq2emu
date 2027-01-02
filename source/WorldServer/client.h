@@ -306,6 +306,8 @@ public:
 	bool	GotoSpawn(const char* search_name, bool forceTarget = false);
 	
 	void	DisplayDeadWindow();
+	/// Closes the dead window state after a resurrection, so the player's movement updates are accepted again.
+	void	ClearDeadWindow() { dead_window_sent = false; }
 	void	HandlePlayerRevive(int32 point_id);
 	void	Bank(Spawn* banker, bool cancel = false);
 	void	BankWithdrawal(int64 amount);

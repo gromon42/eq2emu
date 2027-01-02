@@ -8589,6 +8589,10 @@ void ZoneServer::ResurrectSpawn(Spawn* spawn, Client* client) {
 		spawn->SetSpawnType(4);
 		client = ((Player*)spawn)->GetClient();
 		if(client){
+			// PrepareIncomingMovementPacket drops every movement update while the dead window is open
+			client->ClearDeadWindow();
+			LogWrite(ZONE__DEBUG, 0, "Zone", "%s resurrected: movement updates accepted again", spawn->GetName());
+
 			packet = configReader.getStruct("WS_Resurrected", client->GetVersion());
 			if(packet){
 				client->QueuePacket(packet->serialize());
