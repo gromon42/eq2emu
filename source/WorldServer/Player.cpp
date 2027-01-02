@@ -2537,6 +2537,24 @@ void Player::LockSpell(Spell* spell, int32 recast) {
 	MSpellsBook.releasewritelock(__FUNCTION__, __LINE__);
 }
 
+void Player::RestoreSpellRecast(int32 spell_id, int32 remaining_ms, int32 total_ms) {
+	int32 total_tenths = total_ms / 100;
+	if (total_tenths > 0xFFFF)
+		total_tenths = 0xFFFF;
+
+	MSpellsBook.writelock(__FUNCTION__, __LINE__);
+	for (SpellBookEntry* entry : spells) {
+		if (entry->spell_id != spell_id)
+			continue;
+
+		entry->in_use = true;
+		entry->recast = (int16)total_tenths;
+		entry->recast_available = Timer::GetCurrentTime2() + remaining_ms;
+		entry->status = entry->status & ~SPELL_STATUS_LOCK;
+	}
+	MSpellsBook.releasewritelock(__FUNCTION__, __LINE__);
+}
+
 void Player::UnlockSpell(Spell* spell) {
 	if (spell->GetStayLocked())
 		return;

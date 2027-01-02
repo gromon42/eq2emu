@@ -1726,6 +1726,10 @@ void Entity::AddHate(Entity* attacker, sint32 hate, bool ignore_pet_behavior) {
 	if (!ignore_pet_behavior && IsPet() && ((NPC*)this)->GetOwner() && ((NPC*)this)->GetOwner()->IsPlayer() && ((((Player*)((NPC*)this)->GetOwner())->GetInfoStruct()->get_pet_behavior() & 2) == 0))
 		return;
 
+	// a player's pet told to back off takes no hate at all until its owner's next pet order
+	if (IsPet() && IsNPC() && ((NPC*)this)->IsPetBackedOff() && ((NPC*)this)->GetOwner() && ((NPC*)this)->GetOwner()->IsPlayer())
+		return;
+
 	hate = attacker->CalculateHateAmount(this, hate);
 
 	// Threat transfer: the transferred share goes to the transfer target and comes off the attacker.

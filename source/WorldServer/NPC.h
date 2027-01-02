@@ -226,7 +226,13 @@ public:
 	
 	std::atomic<bool> m_call_runback;
 	std::atomic<bool> cast_on_aggro_completed;
+
+	/// <summary>A player's pet told to back off (/pet backoff): it takes no hate (protect self, protect master)
+	/// until its owner gives another pet order (attack, guard, protect self)</summary>
+	bool IsPetBackedOff() { return pet_backed_off; }
+	void SetPetBackedOff(bool value) { pet_backed_off = value; }
 private:
+	std::atomic<bool> pet_backed_off{false};
 	std::mutex	flee_mutex;
 	FleeState	flee;
 	MovementLocation* runback;

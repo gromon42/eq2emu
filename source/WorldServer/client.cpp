@@ -791,6 +791,9 @@ void Client::BeginPreCharInfo() {
 	ClientPacketFunctions::SendAbilities(this);
 
 	ClientPacketFunctions::SendSkillBook(this);
+	if (GetCurrentZone() && GetCurrentZone()->GetSpellProcess())
+		GetCurrentZone()->GetSpellProcess()->RestoreRecasts(this);
+
 	if (!IsReloadingZone() && !player->IsResurrecting() && GetVersion() >= 546) {
 		ClientPacketFunctions::SendUpdateSpellBook(this);
 	}
@@ -2379,6 +2382,7 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 				}
 
 				int8 pet_behavior = player->GetInfoStruct()->get_pet_behavior();
+				int8 behavior_before = pet_behavior;
 				// Check protect self setting and update if needed
 				if (packet->getType_int8_ByName("protect_self") == 1) {
 					if ((pet_behavior & 2) == 0) {
@@ -2406,6 +2410,14 @@ bool Client::HandlePacket(EQApplicationPacket* app) {
 						player->GetInfoStruct()->set_pet_behavior(pet_behavior - 1);
 						change = true;
 					}
+				}
+
+				// a new guard or protect self order ends a back off
+				if (player->GetInfoStruct()->get_pet_behavior() != behavior_before) {
+					if (player->GetPet() && player->GetPet()->IsNPC())
+						((NPC*)player->GetPet())->SetPetBackedOff(false);
+					if (player->GetCharmedPet() && player->GetCharmedPet()->IsNPC())
+						((NPC*)player->GetCharmedPet())->SetPetBackedOff(false);
 				}
 
 				int8 pet_movement = player->GetInfoStruct()->get_pet_movement();

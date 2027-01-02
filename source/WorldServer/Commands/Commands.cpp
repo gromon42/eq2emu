@@ -2145,7 +2145,8 @@ void Commands::Process(int32 index, EQ2_16BitString* command_parms, Client* clie
 						if (strncmp(spell->GetName(), "Gathering", 9) == 0 || strncmp(spell->GetName(), "Mining", 6) == 0 || strncmp(spell->GetName(), "Trapping", 8) == 0 || strncmp(spell->GetName(), "Foresting", 9) == 0 || strncmp(spell->GetName(), "Fishing", 7) == 0 || strncmp(spell->GetName(), "Collecting", 10) == 0)
 							client->GetCurrentZone()->ProcessSpell(spell, client->GetPlayer(), cmdTarget, true, true);
 						else if (spell->GetSpellData()->spell_book_type != SPELL_BOOK_TYPE_TRADESKILL && client->GetCurrentZone()->GetSpellProcess()
-							&& client->GetCurrentZone()->GetSpellProcess()->IsRecovering(client->GetPlayer()))
+							&& client->GetCurrentZone()->GetSpellProcess()->IsRecovering(client->GetPlayer())
+							&& !client->GetCurrentZone()->GetSpellProcess()->IsOnRecast(spell, client->GetPlayer()))
 						{
 							// sent during the recovery of the last cast: queued, as during its own recast, and started when recovery ends
 							SpellProcess::LogCastRefusal(client->GetPlayer(), spell, "queued until recovery ends");
@@ -8587,6 +8588,14 @@ void Commands::Command_MOTD(Client* client)
 	Dev		: 
 	Example	: /pet preserve_master
 */ 
+// Sets or clears the back-off order on a player's combat and charmed pets (NPC::IsPetBackedOff)
+static void SetPetsBackedOff(Player* player, bool value) {
+	if (player->GetPet() && player->GetPet()->IsNPC())
+		((NPC*)player->GetPet())->SetPetBackedOff(value);
+	if (player->GetCharmedPet() && player->GetCharmedPet()->IsNPC())
+		((NPC*)player->GetCharmedPet())->SetPetBackedOff(value);
+}
+
 void Commands::Command_Pet(Client* client, Seperator* sep)
 {
 	PrintSep(sep, "COMMAND_PET");
@@ -8639,6 +8648,7 @@ void Commands::Command_Pet(Client* client, Seperator* sep)
 		client->GetPlayer()->SetCharSheetChanged(true);
 	}
 	else if (strcmp(sep->arg[0], "preserve_master") == 0 || strcmp(sep->arg[0], "guardme") == 0) {
+		SetPetsBackedOff(client->GetPlayer(), false);
 		if (client->GetPlayer()->GetInfoStruct()->get_pet_behavior() & 1) {
 			client->Message(CHANNEL_COLOR_YELLOW, "Your pet will no longer protect you.");
 			client->GetPlayer()->GetInfoStruct()->set_pet_behavior(client->GetPlayer()->GetInfoStruct()->get_pet_behavior()-1);
@@ -8650,6 +8660,7 @@ void Commands::Command_Pet(Client* client, Seperator* sep)
 		client->GetPlayer()->SetCharSheetChanged(true);
 	}
 	else if (strcmp(sep->arg[0], "preserve_self") == 0 || strcmp(sep->arg[0], "guardhere") == 0) { // guardhere might be accurate, diff logic
+		SetPetsBackedOff(client->GetPlayer(), false);
 		if (client->GetPlayer()->GetInfoStruct()->get_pet_behavior() & 2) {
 			client->Message(CHANNEL_COLOR_YELLOW, "Your pet will no longer protect itself.");
 			client->GetPlayer()->GetInfoStruct()->set_pet_behavior(client->GetPlayer()->GetInfoStruct()->get_pet_behavior()-2);
@@ -8662,6 +8673,7 @@ void Commands::Command_Pet(Client* client, Seperator* sep)
 	}
 	else if (strcmp(sep->arg[0], "backoff") == 0) {
 		client->Message(CHANNEL_COLOR_YELLOW, "You command your pet to back down.");
+		SetPetsBackedOff(client->GetPlayer(), true);
 		if (client->GetPlayer()->GetPet()) {
 			((NPC*)client->GetPlayer()->GetPet())->Brain()->ClearHate();
 					
@@ -8683,6 +8695,7 @@ void Commands::Command_Pet(Client* client, Seperator* sep)
 		if (client->GetPlayer()->HasTarget() && client->GetPlayer()->GetTarget()->IsEntity()) {
 			if (client->GetPlayer()->AttackAllowed((Entity*)client->GetPlayer()->GetTarget())){
 				client->Message(CHANNEL_COLOR_YELLOW, "You command your pet to attack your target.");
+				SetPetsBackedOff(client->GetPlayer(), false);
 				if (client->GetPlayer()->GetPet())
 					client->GetPlayer()->GetPet()->AddHate((Entity*)client->GetPlayer()->GetTarget(), 1, true);
 				if (client->GetPlayer()->GetCharmedPet())

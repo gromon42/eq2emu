@@ -181,6 +181,36 @@ void WorldDatabase::SaveBuyBack(int32 char_id, int32 item_id, int16 quantity, in
 	query.AddQueryAsync(char_id, this, Q_INSERT, insert.c_str(), char_id, item_id, quantity, price);
 }
 
+void WorldDatabase::LoadCharacterRecasts(int32 char_id, sint64 now_ms, vector<SavedRecastRow>& out)
+{
+	DatabaseResult result;
+	if (!database_new.Select(&result, "SELECT spell_id, expires_at, total_ms FROM pigs_character_recasts WHERE char_id = %u AND expires_at > %llu",
+							 char_id, (unsigned long long)now_ms)) {
+		if (database_new.GetError())
+			LogWrite(DATABASE__ERROR, 0, "DBNew", "MySQL Error %u: %s", database_new.GetError(), database_new.GetErrorMsg());
+		return;
+	}
+
+	while (result.Next()) {
+		SavedRecastRow row;
+		row.spell_id = result.GetInt32Str("spell_id");
+		row.expires_at_ms = (sint64)result.GetInt64Str("expires_at");
+		row.total_ms = result.GetInt32Str("total_ms");
+		out.push_back(row);
+	}
+
+	Query query;
+	query.AddQueryAsync(char_id, this, Q_DELETE, "DELETE FROM pigs_character_recasts WHERE char_id = %u AND expires_at <= %llu",
+						char_id, (unsigned long long)now_ms);
+}
+
+void WorldDatabase::SaveCharacterRecast(int32 char_id, int32 spell_id, sint64 expires_at_ms, int32 total_ms)
+{
+	Query query;
+	query.AddQueryAsync(char_id, this, Q_REPLACE, "REPLACE INTO pigs_character_recasts (char_id, spell_id, expires_at, total_ms) VALUES (%u, %u, %llu, %u)",
+						char_id, spell_id, (unsigned long long)expires_at_ms, total_ms);
+}
+
 int32 WorldDatabase::LoadCharacterSpells(int32 char_id, Player* player)
 {
 	LogWrite(SPELL__DEBUG, 0, "Spells", "Loading Character Spells for player %s...", player->GetName());

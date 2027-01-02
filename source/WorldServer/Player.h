@@ -986,6 +986,10 @@ public:
 	/// <summary>Locks the given spell as well as all spells with a shared timer</summary>
 	void LockSpell(Spell* spell, int32 recast);
 
+	/// <summary>Shows a reuse restored after zoning or a relog: the spellbook entry of spell_id is locked with
+	/// remaining_ms left out of total_ms, as LockSpell leaves it</summary>
+	void RestoreSpellRecast(int32 spell_id, int32 remaining_ms, int32 total_ms);
+
 	/// <summary>Unlocks the given spell as well as all spells with shared timers</summary>
 	void UnlockSpell(Spell* spell);
 	void UnlockSpell(int32 spell_id, int32 linked_timer_id);

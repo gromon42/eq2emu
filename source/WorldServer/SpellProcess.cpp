@@ -24,7 +24,9 @@
 #include "ClientPacketFunctions.h"
 #include "Rules/Rules.h"
 #include "races.h"
+#include "WorldDatabase.h"
 
+#include <chrono>
 #include <map>
 
 namespace {
@@ -57,9 +59,28 @@ namespace {
 
 	std::mutex cast_log_mutex;
 	std::map<int32, CastLogWindow> cast_log_windows; // by character id
+
+	// players' reuse timers, kept across zoning, camp and relog (SpellProcess::RecordRecast / RestoreRecasts).
+	// A zone's recast_timers die with the Player object that leaves it; this outlives both.
+	struct SavedRecast {
+		sint64 expires_at_ms;	// epoch ms
+		int32 total_ms;
+	};
+
+	std::mutex saved_recasts_mutex;
+	std::map<int32, std::map<int32, SavedRecast>> saved_recasts; // character id -> spell id
+	std::set<int32> saved_recasts_loaded; // characters whose DB rows were read since the world started
+
+	// reuses at least this long are also saved in the DB, to outlast a world restart
+	const int32 SAVED_RECAST_DB_MIN_MS = 10000;
+
+	sint64 EpochMs() {
+		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+	}
 }
 
 extern MasterSpellList master_spell_list;
+extern WorldDatabase database;
 extern MasterSkillList master_skill_list;
 extern ConfigReader configReader;
 extern LuaInterface* lua_interface;
@@ -335,6 +356,17 @@ void SpellProcess::Process(){
 	if(spell_que.size(true) > 0){
 		MutexMap<Entity*, Spell*>::iterator itr = spell_que.begin();
 		while(itr.Next()){
+			// a spell queued during its own cast is on reuse once that cast ends: dropped, as a press on reuse
+			if(!itr->first->IsCasting() && !IsRecovering(itr->first) && IsOnRecast(itr->second, itr->first)){
+				Spell* dropped = itr->second;
+				Entity* caster = itr->first;
+				RemoveSpellFromQueue(dropped, caster);
+				if(caster->IsPlayer() && caster->GetZone())
+					caster->GetZone()->SendSpellFailedPacket(((Player*)caster)->GetClient(), SPELL_ERROR_NOT_READY);
+				LogCastRefusal(caster, dropped, CastErrorName(SPELL_ERROR_NOT_READY));
+				continue;
+			}
+
 			// IsReady checks the casting flag first, and resets it when no cast is in progress
 			if(IsReady(itr->second, itr->first) && !IsRecovering(itr->first)){
 				RemoveSpellFromQueue(itr->second, itr->first);
@@ -435,18 +467,18 @@ bool SpellProcess::IsReady(Spell* spell, Entity* caster){
 		LogWrite(SPELL__WARNING, 0, "Spell", "%s was flagged as casting with no cast in progress for %u ms: cast state reset.", caster->GetName(), CASTING_RESET_MS);
 		caster->IsCasting(false);
 	}
-	bool ret = true;	
-	RecastTimer* recast_timer = 0;
+	return !IsOnRecast(spell, caster);
+}
+
+bool SpellProcess::IsOnRecast(Spell* spell, Entity* caster) {
 	MutexList<RecastTimer*>::iterator itr = recast_timers.begin();
 	while(itr.Next()){
-		recast_timer = itr->value;
-		if((recast_timer->spell == spell || recast_timer->spell_id == spell->GetSpellID()) &&
-			recast_timer->caster == caster){
-			ret = false;
-			break;
-		}
+		RecastTimer* recast_timer = itr->value;
+		if(recast_timer && (recast_timer->spell == spell || recast_timer->spell_id == spell->GetSpellID()) &&
+			recast_timer->caster == caster)
+			return true;
 	}
-	return ret;
+	return false;
 }
 void SpellProcess::StartRecovery(LuaSpell* spell) {
 	if (!spell || !spell->spell || !spell->caster || !spell->caster->IsPlayer() || spell->script_cast)
@@ -575,6 +607,115 @@ const char* SpellProcess::CastErrorName(int16 error) {
 	return unnamed;
 }
 
+void SpellProcess::RecordRecast(Player* player, int32 spell_id, int32 recast_ms) {
+	if (!player || recast_ms <= 0)
+		return;
+
+	int32 char_id = player->GetCharacterID();
+	sint64 now = EpochMs();
+	sint64 expires_at = now + recast_ms;
+	{
+		std::lock_guard<std::mutex> guard(saved_recasts_mutex);
+		std::map<int32, SavedRecast>& spells = saved_recasts[char_id];
+		for (auto itr = spells.begin(); itr != spells.end();) {
+			if (itr->second.expires_at_ms <= now)
+				itr = spells.erase(itr);
+			else
+				itr++;
+		}
+		spells[spell_id] = SavedRecast{expires_at, recast_ms};
+	}
+
+	if (recast_ms >= SAVED_RECAST_DB_MIN_MS)
+		database.SaveCharacterRecast(char_id, spell_id, expires_at, recast_ms);
+}
+
+void SpellProcess::RestoreRecasts(Client* client) {
+	if (!client || !client->GetPlayer())
+		return;
+
+	Player* player = client->GetPlayer();
+	int32 char_id = player->GetCharacterID();
+	sint64 now = EpochMs();
+
+	bool load_db = false;
+	{
+		std::lock_guard<std::mutex> guard(saved_recasts_mutex);
+		load_db = saved_recasts_loaded.insert(char_id).second;
+	}
+
+	// read outside the lock: a running reuse recorded meanwhile is newer than the row and wins
+	if (load_db) {
+		vector<SavedRecastRow> rows;
+		database.LoadCharacterRecasts(char_id, now, rows);
+
+		std::lock_guard<std::mutex> guard(saved_recasts_mutex);
+		std::map<int32, SavedRecast>& spells = saved_recasts[char_id];
+		for (const SavedRecastRow& row : rows) {
+			if (spells.count(row.spell_id) == 0)
+				spells[row.spell_id] = SavedRecast{row.expires_at_ms, row.total_ms};
+		}
+	}
+
+	struct Running {
+		int32 spell_id;
+		int32 remaining_ms;
+		int32 total_ms;
+	};
+	vector<Running> running;
+	{
+		std::lock_guard<std::mutex> guard(saved_recasts_mutex);
+		auto char_itr = saved_recasts.find(char_id);
+		if (char_itr == saved_recasts.end())
+			return;
+
+		std::map<int32, SavedRecast>& spells = char_itr->second;
+		for (auto itr = spells.begin(); itr != spells.end();) {
+			sint64 remaining = itr->second.expires_at_ms - now;
+			if (remaining <= 0) {
+				itr = spells.erase(itr);
+				continue;
+			}
+
+			running.push_back(Running{itr->first, (int32)remaining, itr->second.total_ms});
+			itr++;
+		}
+
+		if (spells.empty())
+			saved_recasts.erase(char_itr);
+	}
+
+	for (const Running& entry : running) {
+		int8 tier = player->GetSpellTier(entry.spell_id);
+		if (!tier)
+			continue;
+
+		Spell* spell = master_spell_list.GetSpell(entry.spell_id, tier);
+		if (!spell)
+			continue;
+
+		player->RestoreSpellRecast(entry.spell_id, entry.remaining_ms, entry.total_ms);
+
+		// a player back from linkdead kept its zone timers
+		if (IsOnRecast(spell, player))
+			continue;
+
+		RecastTimer* timer = new RecastTimer;
+		timer->caster = player;
+		timer->client = client;
+		timer->spell = spell;
+		timer->timer = new Timer(entry.remaining_ms);
+		timer->spell_id = entry.spell_id;
+		timer->linked_timer = spell->GetSpellData()->linked_timer;
+		timer->type_group_spell_id = spell->GetSpellData()->type_group_spell_id;
+		timer->stay_locked = spell->GetStayLocked();
+		recast_timers.Add(timer);
+	}
+
+	if (!running.empty())
+		LogWrite(SPELL__INFO, 0, "Spell", "%s: %u reuse timers restored", player->GetName(), (int32)running.size());
+}
+
 void SpellProcess::CheckRecast(Spell* spell, Entity* caster, float timer_override, bool check_linked_timers) {
 	if(spell && caster && spell->GetSpellData()->recast > 0.0f){
 		RecastTimer* timer = new RecastTimer;
@@ -612,6 +753,7 @@ void SpellProcess::CheckRecast(Spell* spell, Entity* caster, float timer_overrid
 			}
 			else {
 				((Player*)caster)->LockSpell(spell, recast_time);
+				RecordRecast((Player*)caster, spell->GetSpellID(), recast_time);
 			}
 			if (check_linked_timers && spell->GetSpellData()->linked_timer > 0) {
 				vector<Spell*> linkedSpells = ((Player*)caster)->GetSpellBookSpellsByTimer(spell, spell->GetSpellData()->linked_timer);
@@ -1633,10 +1775,19 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			return;
 		}
 
+		// pressed on its own reuse: refused (not queued), as on live
+		if(caster->IsPlayer() && !lua_spell->script_cast && IsOnRecast(spell, caster))
+		{
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_READY);
+			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
+			DeleteSpell(lua_spell, false);
+			return;
+		}
+
 		if(caster->IsPlayer() && !lua_spell->script_cast && !IsReady(spell, caster))
 		{
 			LogWrite(SPELL__DEBUG, 1, "Spell", "Queuing spell for %s.", caster->GetName());
-			LogCastRefusal(caster, spell, caster->IsCasting() ? "queued behind the current cast" : "queued until its reuse ends");
+			LogCastRefusal(caster, spell, "queued behind the current cast");
 
 			// toggle off: a second press while it waits keeps it queued (mashing a key during a cast must not cancel it)
 			bool queueSpell = CheckSpellQueue(spell, caster, false);
