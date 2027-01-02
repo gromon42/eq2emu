@@ -337,6 +337,52 @@ public:
 	/// <param name='caster'>The entity to check</param>
 	bool IsRecovering(Entity* caster);
 
+	/// <summary>True while the caster has a reuse timer running for this spell (or one with the same id)</summary>
+	/// <param name='spell'>The spell to check</param>
+	/// <param name='caster'>The caster</param>
+	bool IsOnRecast(Spell* spell, Entity* caster);
+
+	/// <summary>Keeps a player's reuse timer for RestoreRecasts (and in the DB when it is 10 s or longer)</summary>
+	/// <param name='player'>The caster</param>
+	/// <param name='spell_id'>The spell whose reuse starts</param>
+	/// <param name='recast_ms'>The reuse, as CheckRecast computed it</param>
+	static void RecordRecast(Player* player, int32 spell_id, int32 recast_ms);
+
+	/// <summary>Puts back the reuse timers a player had running before zoning, a camp or a relog (or a world
+	/// restart, for those saved in the DB): locks the spellbook entries with the time left and adds the recast
+	/// timers to this zone. Call before the spellbook is sent.</summary>
+	/// <param name='client'>The client entering this zone</param>
+	void RestoreRecasts(Client* client);
+
+	/// <summary>Sends a spell failure to the casting client and logs the refusal (LogCastRefusal)</summary>
+	/// <param name='zone'>The zone that sends the failure packet</param>
+	/// <param name='client'>The casting client; null for an NPC caster (nothing is sent)</param>
+	/// <param name='caster'>The caster</param>
+	/// <param name='spell'>The refused spell</param>
+	/// <param name='error'>A SPELL_ERROR_* code</param>
+	void RefuseCast(ZoneServer* zone, Client* client, Entity* caster, Spell* spell, int16 error);
+
+	/// <summary>Logs at INFO why a player's cast did not start (or was queued): caster, spell and reason. At most
+	/// CAST_LOG_MAX_LINES lines per player in each CAST_LOG_WINDOW_MS window; the next logged line counts the ones
+	/// left out. NPC casters are not logged.</summary>
+	/// <param name='caster'>The caster</param>
+	/// <param name='spell'>The spell</param>
+	/// <param name='reason'>Plain text reason</param>
+	static void LogCastRefusal(Entity* caster, Spell* spell, const char* reason);
+
+	/// <summary>A short English name for a SPELL_ERROR_* code, for the log; "error N" for the ones without a name</summary>
+	static const char* CastErrorName(int16 error);
+
+	/// <summary>True for a resurrection that raises every dead group member around the caster (group corpse target
+	/// type with an area target count), as opposed to a rez of the one targeted corpse</summary>
+	static bool IsGroupCorpseAOE(SpellData* data);
+
+	/// <summary>Adds the caster's dead group members in the zone within the spell's radius (else its range) as the
+	/// targets of a group rez, skipping a member with a rez already pending. Takes the group's member read lock.</summary>
+	/// <param name='caster'>The casting player</param>
+	/// <param name='luaspell'>The group rez being cast</param>
+	static void GetDeadGroupTargets(Player* caster, LuaSpell* luaspell);
+
 	/// <summary>Send the spell book update packet to the given client</summary>
 	/// <param name='client'>Client to send the packet to</param>
 	void SendSpellBookUpdate(Client* client);
@@ -440,7 +486,10 @@ public:
 	/// <summary>True when the spell is queued for cancel (CancelSpell from its script, among others) and not yet cancelled</summary>
 	bool IsSpellCancelQueued(LuaSpell* spell);
 
-	void DeleteSpell(LuaSpell* spell);
+	/// <summary>Frees a LuaSpell that did not start (or was cancelled) and returns its script state to the pool</summary>
+	/// <param name='spell'>The LuaSpell to free</param>
+	/// <param name='remove_from_queue'>Also clear the caster's spell queue; false when the spell was just queued</param>
+	void DeleteSpell(LuaSpell* spell, bool remove_from_queue = true);
 
 	void SpellCannotStack(ZoneServer* zone, Client* client, Entity* caster, LuaSpell* lua_spell, LuaSpell* conflictSpell);
 

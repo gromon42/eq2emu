@@ -5710,8 +5710,8 @@ void ZoneServer::KillSpawn(bool spawnListLocked, Spawn* dead, Spawn* killer, boo
 	safe_delete(group);
 
 
-	// Remove the support functions for the dead spawn
-	RemoveSpawnSupportFunctions(dead, !isSpell);
+	// Remove the support functions for the dead spawn; a player's reuse timers outlast the death
+	RemoveSpawnSupportFunctions(dead, !isSpell, false, !dead->IsPlayer());
 
 	// Erase the expire timer if it has one
 	if (spawn_expire_timers.count(dead->GetID()) > 0)
@@ -7468,7 +7468,7 @@ void ZoneServer::ProcessEntityCommand(EntityCommand* entity_command, Entity* cas
 		spellProcess->ProcessEntityCommand(this, entity_command, caster, target, lock);
 }
 
-void ZoneServer::RemoveSpawnSupportFunctions(Spawn* spawn, bool lock_spell_process, bool shutdown) {
+void ZoneServer::RemoveSpawnSupportFunctions(Spawn* spawn, bool lock_spell_process, bool shutdown, bool delete_recast) {
 	if(!spawn)
 		return;	
 	
@@ -7484,7 +7484,7 @@ void ZoneServer::RemoveSpawnSupportFunctions(Spawn* spawn, bool lock_spell_proce
 		}
 	}
 	if(spawn->IsEntity())
-		RemoveSpellTimersFromSpawn((Entity*)spawn, true, true, true, lock_spell_process);
+		RemoveSpellTimersFromSpawn((Entity*)spawn, true, delete_recast, true, lock_spell_process);
 	
 	if(!shutdown) { // in case of shutdown, DeleteData(true) handles the cleanup later via DeleteSpawnScriptTimers
 		StopSpawnScriptTimer(spawn, "");
