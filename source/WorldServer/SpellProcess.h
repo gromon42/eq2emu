@@ -337,6 +337,23 @@ public:
 	/// <param name='caster'>The entity to check</param>
 	bool IsRecovering(Entity* caster);
 
+	/// <summary>True while the caster has a reuse timer running for this spell (or one with the same id)</summary>
+	/// <param name='spell'>The spell to check</param>
+	/// <param name='caster'>The caster</param>
+	bool IsOnRecast(Spell* spell, Entity* caster);
+
+	/// <summary>Keeps a player's reuse timer for RestoreRecasts (and in the DB when it is 10 s or longer)</summary>
+	/// <param name='player'>The caster</param>
+	/// <param name='spell_id'>The spell whose reuse starts</param>
+	/// <param name='recast_ms'>The reuse, as CheckRecast computed it</param>
+	static void RecordRecast(Player* player, int32 spell_id, int32 recast_ms);
+
+	/// <summary>Puts back the reuse timers a player had running before zoning, a camp or a relog (or a world
+	/// restart, for those saved in the DB): locks the spellbook entries with the time left and adds the recast
+	/// timers to this zone. Call before the spellbook is sent.</summary>
+	/// <param name='client'>The client entering this zone</param>
+	void RestoreRecasts(Client* client);
+
 	/// <summary>Sends a spell failure to the casting client and logs the refusal (LogCastRefusal)</summary>
 	/// <param name='zone'>The zone that sends the failure packet</param>
 	/// <param name='client'>The casting client; null for an NPC caster (nothing is sent)</param>

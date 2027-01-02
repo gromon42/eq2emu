@@ -152,6 +152,13 @@ struct ClaimItems {
 
 class Bot;
 
+/// <summary>A reuse timer saved for a character: spell id, expiry (epoch ms) and full reuse (ms)</summary>
+struct SavedRecastRow {
+	int32 spell_id;
+	sint64 expires_at_ms;
+	int32 total_ms;
+};
+
 class WorldDatabase : public Database {
 public:
 	WorldDatabase();
@@ -167,6 +174,14 @@ public:
 	void	DeleteCharacterSkill(int32 char_id, Skill* skill);
 	void	DeleteCharacterSpell(int32 character_id, int32 spell_id);
 	int32	LoadCharacterSpells(int32 char_id, Player* player);
+
+	/// <summary>Reads a character's saved reuse timers still running at now_ms (pigs_character_recasts) and
+	/// deletes the expired ones</summary>
+	/// <param name='out'>Filled with (spell id, expiry in epoch ms, full reuse in ms)</param>
+	void	LoadCharacterRecasts(int32 char_id, sint64 now_ms, vector<SavedRecastRow>& out);
+
+	/// <summary>Saves (replaces) one reuse timer of a character, asynchronously</summary>
+	void	SaveCharacterRecast(int32 char_id, int32 spell_id, sint64 expires_at_ms, int32 total_ms);
 	int32	LoadItemBlueStats();
 	void	SaveQuickBar(int32 char_id, vector<QuickBarItem*>* quickbar_items);
 	void	SavePlayerSpells(Client* client);
