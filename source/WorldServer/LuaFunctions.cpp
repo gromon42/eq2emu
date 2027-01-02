@@ -1376,6 +1376,49 @@ int EQ2Emu_lua_Emote(lua_State* state) {
 	return 0;
 }
 
+static Spawn* FightSide(Spawn* spawn) {
+	if (spawn->IsEntity() && spawn->IsPet() && ((Entity*)spawn)->GetOwner())
+		return ((Entity*)spawn)->GetOwner();
+
+	return spawn;
+}
+
+// players, bots and their pets on one side, an NPC that can be attacked on the other
+static bool IsCasterEnemy(Spawn* caster, Spawn* target) {
+	if (caster == target)
+		return false;
+
+	Spawn* caster_side = FightSide(caster);
+	Spawn* target_side = FightSide(target);
+	bool caster_is_player_side = caster_side->IsPlayer() || caster_side->IsBot();
+	bool target_is_player_side = target_side->IsPlayer() || target_side->IsBot();
+	if (caster_is_player_side == target_is_player_side)
+		return false;
+
+	Spawn* npc_side = caster_is_player_side ? target_side : caster_side;
+	return npc_side->appearance.attackable;
+}
+
+// the target list of a hostile spell holds its victims: SpellHeal and SpellHealPct restore nobody on it
+static void RestoreSpellTargets(LuaSpell* luaspell, Entity* caster, const string& heal_type, int32 min_heal, int32 max_heal,
+		int8 crit_mod, bool no_calcs, const string& custom_spell_name) {
+	if (!luaspell->spell->GetSpellData()->friendly_spell)
+		return;
+
+	ZoneServer* zone = luaspell->zone;
+	if (!zone)
+		return;
+
+	for (int32 id : luaspell->GetTargets()) {
+		Spawn* target = zone->GetSpawnByID(id);
+		if (!target || IsCasterEnemy(caster, target))
+			continue;
+
+		float distance = caster->GetDistance(target, true);
+		caster->SpellHeal(target, distance, luaspell, heal_type, min_heal, max_heal, crit_mod, no_calcs, custom_spell_name);
+	}
+}
+
 int EQ2Emu_lua_SpellHeal(lua_State* state) {
 	if (!lua_interface)
 		return 0;
@@ -1404,15 +1447,8 @@ int EQ2Emu_lua_SpellHeal(lua_State* state) {
 			if (((Entity*)caster)->SpellHeal(target, distance, luaspell, heal_type, min_heal, max_heal, crit_mod, no_calcs, custom_spell_name))
 				success = true;
 		}
-		if ((!success || luaspell->spell->GetSpellData()->group_spell) && luaspell->GetTargetCount() > 0) {
-			Spawn* target = 0;
-			ZoneServer* zone = luaspell->zone;
-			for (int32 id : luaspell->GetTargets()) {
-				if ((target = zone->GetSpawnByID(id))) {
-					float distance = caster->GetDistance(target, true);
-					((Entity*)caster)->SpellHeal(target, distance, luaspell, heal_type, min_heal, max_heal, crit_mod, no_calcs, custom_spell_name);
-				}
-			}
+		else if (luaspell->GetTargetCount() > 0) {
+			RestoreSpellTargets(luaspell, (Entity*)caster, heal_type, min_heal, max_heal, crit_mod, no_calcs, custom_spell_name);
 			success = true;
 		}
 		if (success) {
@@ -1488,25 +1524,10 @@ int EQ2Emu_lua_SpellHealPct(lua_State* state) {
 			}
 		}
 
-		bool success = false;
+		// the percentage is worked out on the one target passed, so only that target is restored
 		luaspell->resisted = false;
-		if (target) {
-			float distance = caster->GetDistance(target, true);
-			if (((Entity*)caster)->SpellHeal(target, distance, luaspell, heal_type, min_heal, max_heal, crit_mod, no_calcs, custom_spell_name))
-				success = true;
-		}
-		if ((!success || luaspell->spell->GetSpellData()->group_spell) && luaspell->GetTargetCount() > 0) {
-			Spawn* target = 0;
-			ZoneServer* zone = luaspell->zone;
-			for (int32 id : luaspell->GetTargets()) {
-				if ((target = zone->GetSpawnByID(id))) {
-					float distance = caster->GetDistance(target, true);
-					((Entity*)caster)->SpellHeal(target, distance, luaspell, heal_type, min_heal, max_heal, crit_mod, no_calcs, custom_spell_name);
-				}
-			}
-			success = true;
-		}
-		if (success) {
+		float distance = caster->GetDistance(target, true);
+		if (((Entity*)caster)->SpellHeal(target, distance, luaspell, heal_type, min_heal, max_heal, crit_mod, no_calcs, custom_spell_name)) {
 			if (caster->GetZone())
 				caster->GetZone()->TriggerCharSheetTimer();
 		}
