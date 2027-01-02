@@ -41,6 +41,22 @@ namespace {
 	// as Timer::GetCurrentTime2. Only compared by address, never dereferenced.
 	std::mutex recovering_until_mutex;
 	std::map<Entity*, int32> recovering_until;
+
+	// refused or queued casts logged per player (LogCastRefusal): a bot or a key held down cannot flood the log
+	const int32 CAST_LOG_WINDOW_MS = 10000;
+	const int32 CAST_LOG_MAX_LINES = 5;
+	// entries of players idle this long are dropped once the map grows past CAST_LOG_PRUNE_SIZE
+	const int32 CAST_LOG_IDLE_MS = 60000;
+	const size_t CAST_LOG_PRUNE_SIZE = 256;
+
+	struct CastLogWindow {
+		int32 start = 0;
+		int32 lines = 0;
+		int32 left_out = 0;
+	};
+
+	std::mutex cast_log_mutex;
+	std::map<int32, CastLogWindow> cast_log_windows; // by character id
 }
 
 extern MasterSpellList master_spell_list;
@@ -469,6 +485,94 @@ bool SpellProcess::IsRecovering(Entity* caster) {
 		return false;
 	}
 	return true;
+}
+
+void SpellProcess::RefuseCast(ZoneServer* zone, Client* client, Entity* caster, Spell* spell, int16 error) {
+	if (zone)
+		zone->SendSpellFailedPacket(client, error);
+
+	LogCastRefusal(caster, spell, CastErrorName(error));
+}
+
+void SpellProcess::LogCastRefusal(Entity* caster, Spell* spell, const char* reason) {
+	if (!caster || !caster->IsPlayer() || !spell)
+		return;
+
+	int32 char_id = ((Player*)caster)->GetCharacterID();
+	int32 now = Timer::GetCurrentTime2();
+	int32 left_out = 0;
+	{
+		std::lock_guard<std::mutex> guard(cast_log_mutex);
+
+		if (cast_log_windows.size() > CAST_LOG_PRUNE_SIZE) {
+			for (auto itr = cast_log_windows.begin(); itr != cast_log_windows.end();) {
+				if ((sint32)(now - itr->second.start) > CAST_LOG_IDLE_MS)
+					itr = cast_log_windows.erase(itr);
+				else
+					itr++;
+			}
+		}
+
+		CastLogWindow& window = cast_log_windows[char_id];
+		if (window.lines == 0 || (sint32)(now - window.start) >= CAST_LOG_WINDOW_MS) {
+			window.start = now;
+			window.lines = 0;
+		}
+
+		if (window.lines >= CAST_LOG_MAX_LINES) {
+			window.left_out++;
+			return;
+		}
+
+		window.lines++;
+		left_out = window.left_out;
+		window.left_out = 0;
+	}
+
+	if (left_out > 0) {
+		LogWrite(SPELL__INFO, 0, "Spell", "Cast not started: %s, %s (%u): %s (%d earlier lines left out)", caster->GetName(),
+				 spell->GetName(), spell->GetSpellID(), reason, left_out);
+	}
+	else {
+		LogWrite(SPELL__INFO, 0, "Spell", "Cast not started: %s, %s (%u): %s", caster->GetName(), spell->GetName(),
+				 spell->GetSpellID(), reason);
+	}
+}
+
+const char* SpellProcess::CastErrorName(int16 error) {
+	switch (error) {
+		case SPELL_ERROR_INTERRUPTED: return "interrupted";
+		case SPELL_ERROR_TAKE_EFFECT_MOREPOWERFUL: return "a stronger effect is already on the target";
+		case SPELL_ERROR_NOT_ALIVE: return "target not alive";
+		case SPELL_ERROR_NOT_DEAD: return "target not dead";
+		case SPELL_ERROR_ALREADY_CASTING: return "already casting";
+		case SPELL_ERROR_RECOVERING: return "recovering";
+		case SPELL_ERROR_NON_COMBAT_ONLY: return "not in combat";
+		case SPELL_ERROR_CANNOT_CAST_STUNNED: return "stunned";
+		case SPELL_ERROR_CANNOT_CAST_STIFFLED: return "stifled";
+		case SPELL_ERROR_NOT_READY: return "not ready";
+		case SPELL_ERROR_CANT_SEE_TARGET: return "cannot see the target";
+		case SPELL_ERROR_ONLY_WHEN_CRAFTING: return "only when crafting";
+		case SPELL_ERROR_CANNOT_CAST_FEARED: return "feared";
+		case SPELL_ERROR_NO_ELIGIBLE_TARGET: return "no eligible target";
+		case SPELL_ERROR_NO_TARGETS_IN_RANGE: return "no targets in range";
+		case SPELL_ERROR_TOO_CLOSE: return "too close";
+		case SPELL_ERROR_TOO_FAR_AWAY: return "too far away";
+		case SPELL_ERROR_TARGET_INVULNERABLE: return "target invulnerable";
+		case SPELL_ERROR_NOT_A_FRIEND: return "target not a friend";
+		case SPELL_ERROR_NOT_AN_ENEMY: return "target not an enemy";
+		case SPELL_ERROR_NOT_ENOUGH_POWER: return "not enough power";
+		case SPELL_ERROR_NOT_ENOUGH_HEALTH: return "not enough health";
+		case SPELL_ERROR_NOT_ENOUGH_CONC: return "not enough concentration";
+		case SPELL_ERROR_NOT_ENOUGH_SAVAGERY: return "not enough savagery";
+		case SPELL_ERROR_NOT_ENOUGH_DISSONANCE: return "not enough dissonance";
+		case SPELL_ERROR_ALREADY_CAST: return "a rez is already pending on the target";
+		default: break;
+	}
+
+	static thread_local char unnamed[24];
+	snprintf(unnamed, sizeof(unnamed), "error %d", error);
+	return unnamed;
 }
 
 void SpellProcess::CheckRecast(Spell* spell, Entity* caster, float timer_override, bool check_linked_timers) {
@@ -1225,7 +1329,7 @@ bool SpellProcess::CheckSpellQueue(Spell* spell, Entity* caster, bool toggle){
 		Spell* prevSpell = 0;
 		if(spell_que.count(caster) > 0){
 			prevSpell = spell_que.Get(caster);
-			// already queued: a second press dequeues it, unless toggle is off (key mashed during recovery)
+			// already queued: a second press dequeues it, unless toggle is off (key mashed during a cast or recovery)
 			if(prevSpell == spell && !toggle)
 				return true;
 			remove = true;
@@ -1443,7 +1547,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			else // If the player is not currently crafting
 			{
 				LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot cast a tradeskill spell (%s) while not crafting.", caster->GetName(), spell->GetName());
-				zone->SendSpellFailedPacket(client, SPELL_ERROR_ONLY_WHEN_CRAFTING);
+				RefuseCast(zone, client, caster, spell, SPELL_ERROR_ONLY_WHEN_CRAFTING);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 				DeleteSpell(lua_spell);
 				return;
@@ -1453,7 +1557,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if (caster != target && target != NULL && !caster->CheckLoS(target))
 		{
 			LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot see target %s.", caster->GetName(), target->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_CANT_SEE_TARGET);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_CANT_SEE_TARGET);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1503,7 +1607,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if ((caster->IsMezzed() && !spell->CastWhileMezzed()) || (caster->IsStunned() && !spell->CastWhileStunned())) 
 		{
 			LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot cast (mezzed or stunned).", caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_CANNOT_CAST_STUNNED);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_CANNOT_CAST_STUNNED);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1514,7 +1618,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		{
 			bool stifled = spell->GetSpellData()->spell_book_type == SPELL_BOOK_TYPE_SPELL;
 			LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot cast (%s).", caster->GetName(), stifled ? "stifled" : "dazed");
-			zone->SendSpellFailedPacket(client, stifled ? SPELL_ERROR_CANNOT_CAST_STIFFLED : SPELL_ERROR_CANNOT_CAST_STUNNED);
+			RefuseCast(zone, client, caster, spell, stifled ? SPELL_ERROR_CANNOT_CAST_STIFFLED : SPELL_ERROR_CANNOT_CAST_STUNNED);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1523,7 +1627,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if (caster->IsFeared() && !spell->CastWhileFeared())
 		{
 			LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot cast (feared).", caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_CANNOT_CAST_FEARED);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_CANNOT_CAST_FEARED);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1532,12 +1636,14 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(caster->IsPlayer() && !lua_spell->script_cast && !IsReady(spell, caster))
 		{
 			LogWrite(SPELL__DEBUG, 1, "Spell", "Queuing spell for %s.", caster->GetName());
-			bool queueSpell = CheckSpellQueue(spell, caster);
-			if(!queueSpell)
-			{
-				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
-				DeleteSpell(lua_spell);
-			}
+			LogCastRefusal(caster, spell, caster->IsCasting() ? "queued behind the current cast" : "queued until its reuse ends");
+
+			// toggle off: a second press while it waits keeps it queued (mashing a key during a cast must not cancel it)
+			bool queueSpell = CheckSpellQueue(spell, caster, false);
+
+			// the queue holds the Spell only (its release starts a new LuaSpell): this one is freed either way
+			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
+			DeleteSpell(lua_spell, !queueSpell);
 			return;
 		}
 
@@ -1548,7 +1654,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			if (!target)
 			{
 				LogWrite(SPELL__DEBUG, 1, "Spell", "%s: No target.", spell->GetName());
-				zone->SendSpellFailedPacket(client, SPELL_ERROR_NO_ELIGIBLE_TARGET);
+				RefuseCast(zone, client, caster, spell, SPELL_ERROR_NO_ELIGIBLE_TARGET);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 				DeleteSpell(lua_spell);
 				return;
@@ -1585,7 +1691,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			if(caster->GetDistance(target) > tmpRange)
 			{
 				LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Too far.", spell->GetName());
-				zone->SendSpellFailedPacket(client, SPELL_ERROR_TOO_FAR_AWAY);
+				RefuseCast(zone, client, caster, spell, SPELL_ERROR_TOO_FAR_AWAY);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 				DeleteSpell(lua_spell);
 				return;
@@ -1594,7 +1700,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			if (caster->GetDistance(target) < spell->GetSpellData()->min_range) 
 			{
 				LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Too close.", spell->GetName());
-				zone->SendSpellFailedPacket(client, SPELL_ERROR_TOO_CLOSE);
+				RefuseCast(zone, client, caster, spell, SPELL_ERROR_TOO_CLOSE);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 				DeleteSpell(lua_spell);
 				return;
@@ -1610,7 +1716,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				if (!target || !target->IsGroundSpawn())
 				{
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: No target or not groundspawn.", spell->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NO_ELIGIBLE_TARGET);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NO_ELIGIBLE_TARGET);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1633,7 +1739,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 			   ((Entity*)target)->GetInfoStruct()->get_engaged_encounter()) && 
 				!IsInCasterGroupOrRaid(caster, target)) {
 				LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Target (%s) is engaged in combat and cannot be assisted.", spell->GetName(), target->GetName());
-				zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_A_FRIEND);
+				RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_A_FRIEND);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 				DeleteSpell(lua_spell);
 				return;
@@ -1645,7 +1751,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				if (!target->IsEntity()) 
 				{
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: No target.", spell->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NO_ELIGIBLE_TARGET);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NO_ELIGIBLE_TARGET);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1663,7 +1769,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				{
 					if (((NPC*)target)->GetOwner() && ((NPC*)target)->GetOwner()->IsNPC())
 					{
-						zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_A_FRIEND);
+						RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_A_FRIEND);
 						lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 						DeleteSpell(lua_spell);
 						return;
@@ -1680,7 +1786,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				}
 				else
 				{
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_A_FRIEND);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_A_FRIEND);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1697,7 +1803,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				if (!target->IsEntity())
 				{
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: No target.", spell->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NO_ELIGIBLE_TARGET);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NO_ELIGIBLE_TARGET);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1706,7 +1812,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				if (caster == target || (!target->IsPlayer() && !target->appearance.attackable)) 
 				{
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Not an Enemy (Target: %s).", spell->GetName(), target->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_AN_ENEMY);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_AN_ENEMY);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1715,7 +1821,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				if (!target->Alive()) 
 				{
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Target is not alive (Target: %s).", spell->GetName(), target->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ALIVE);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_ALIVE);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1724,7 +1830,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				if (target->GetInvulnerable()) 
 				{
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Target is invulnerable (Target: %s).", spell->GetName(), target->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_TARGET_INVULNERABLE);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_TARGET_INVULNERABLE);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1734,7 +1840,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 				if (!attackAllowed)
 				{
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Target (%s) is player and not attackable.", spell->GetName(), target->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_AN_ENEMY);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_AN_ENEMY);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1742,7 +1848,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 
 				if (target->IsPet() && ((NPC*)target)->GetOwner() && ((NPC*)target)->GetOwner() == caster) {
 					LogWrite(SPELL__DEBUG, 1, "Spell", "%s: Target (%s) is casters pet and not attackable by caster.", spell->GetName(), target->GetName());
-					zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_AN_ENEMY);
+					RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_AN_ENEMY);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1754,22 +1860,24 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		{
 			LogWrite(SPELL__ERROR, 0, "Spell", "SpellProcess::ProcessSpell Unable to find any spell targets for spell '%s', spell type: %u, target type %u.", 
 										spell->GetName(), spell->GetSpellData()->spell_type, spell->GetSpellData()->target_type);
+			LogCastRefusal(caster, spell, "no spell targets");
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
 		}
 
-		if(target_type == SPELL_TARGET_ENEMY_CORPSE || target_type == SPELL_TARGET_GROUP_CORPSE)
+		// a group rez raises the dead group members around the caster when the cast ends: the target does not matter
+		if((target_type == SPELL_TARGET_ENEMY_CORPSE || target_type == SPELL_TARGET_GROUP_CORPSE) && !IsGroupCorpseAOE(spell->GetSpellData()))
 		{
 			if(target->Alive())
 			{
-				zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_DEAD);
+				RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_DEAD);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 				DeleteSpell(lua_spell);
 				return;
 			}
 			if(target->IsPlayer() && ((Player*)target)->GetClient() && ((Player*)target)->GetClient()->GetCurrentRez()->active){
-				zone->SendSpellFailedPacket(client, SPELL_ERROR_ALREADY_CAST);
+				RefuseCast(zone, client, caster, spell, SPELL_ERROR_ALREADY_CAST);
 				lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 				DeleteSpell(lua_spell);
 				return;
@@ -1779,7 +1887,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(!lua_spell->free_cast && !CheckPower(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Power to cast (%s).", spell->GetName(), caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_POWER);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_ENOUGH_POWER);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1788,7 +1896,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(!lua_spell->free_cast && !CheckHP(lua_spell))
 		{ 
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Health to cast (%s).", spell->GetName(), caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_HEALTH);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_ENOUGH_HEALTH);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return; 
@@ -1797,7 +1905,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(!lua_spell->free_cast && !CheckSavagery(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Savagery to cast (%s).", spell->GetName(), caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_SAVAGERY);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_ENOUGH_SAVAGERY);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1806,7 +1914,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(!lua_spell->free_cast && !CheckDissonance(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Dissonance to cast (%s).", spell->GetName(), caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_DISSONANCE);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_ENOUGH_DISSONANCE);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1815,7 +1923,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		if(!lua_spell->free_cast && !CheckConcentration(lua_spell))
 		{
 			LogWrite(SPELL__WARNING, 1, "Spell", "%s: Caster Lacked Concentration to cast (%s).", spell->GetName(), caster->GetName());
-			zone->SendSpellFailedPacket(client, SPELL_ERROR_NOT_ENOUGH_CONC);
+			RefuseCast(zone, client, caster, spell, SPELL_ERROR_NOT_ENOUGH_CONC);
 			lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 			DeleteSpell(lua_spell);
 			return;
@@ -1859,7 +1967,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 
 				// need to add back support for error to be modified
 				if (!result) {
-					zone->SendSpellFailedPacket(client, error);
+					RefuseCast(zone, client, caster, spell, error);
 					lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 					DeleteSpell(lua_spell);
 					return;
@@ -1891,6 +1999,7 @@ void SpellProcess::ProcessSpell(ZoneServer* zone, Spell* spell, Entity* caster, 
 		
 		if(!lua_spell->script_cast && !lua_spell->free_cast && caster && caster->IsEntity() && caster->CheckFizzleSpell(lua_spell))
 		{
+			LogCastRefusal(caster, spell, "fizzled");
 			caster->GetZone()->SendCastSpellPacket(0, target ? target : caster, caster);
 			caster->GetZone()->SendInterruptPacket(caster, lua_spell, true);
 			caster->IsCasting(false);
@@ -2015,6 +2124,7 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 				SendSpellBookUpdate(client);
 			}
 			spell->caster->GetZone()->SendSpellFailedPacket(client, SPELL_ERROR_NO_TARGETS_IN_RANGE);
+			LogCastRefusal(spell->caster, spell->spell, CastErrorName(SPELL_ERROR_NO_TARGETS_IN_RANGE));
 			DeleteActiveSpell(spell, true);
 			return false;
 		}
@@ -2060,7 +2170,9 @@ bool SpellProcess::CastProcessedSpell(LuaSpell* spell, bool passive, bool in_her
 
 	bool processedSpell = false;
 	
-	bool allTargets = (spell->spell->GetSpellData()->spell_type == SPELL_TYPE_ALLGROUPTARGETS);
+	// a group rez runs cast() once per dead member, so a script that resurrects its Target raises each of them
+	bool allTargets = (spell->spell->GetSpellData()->spell_type == SPELL_TYPE_ALLGROUPTARGETS) ||
+		IsGroupCorpseAOE(spell->spell->GetSpellData());
 	
 	// effects rolled before cast() (HostileSpellResistRoll): a spell that deals damage still runs cast() when every
 	// target resisted its effects, its damage rolls on its own; a control or debuff spell without damage does not
@@ -3143,9 +3255,53 @@ bool SpellProcess::GetPlayerGroupTargets(Player* target, Spawn* caster, LuaSpell
 	return false;
 }
 
+bool SpellProcess::IsGroupCorpseAOE(SpellData* data) {
+	return data && data->friendly_spell && data->target_type == SPELL_TARGET_GROUP_CORPSE && data->max_aoe_targets > 0;
+}
+
+void SpellProcess::GetDeadGroupTargets(Player* caster, LuaSpell* luaspell) {
+	if (!caster || !luaspell || !luaspell->spell || !caster->GetGroupMemberInfo())
+		return;
+
+	SpellData* data = luaspell->spell->GetSpellData();
+	float reach = data->radius > 0 ? data->radius : data->range;
+
+	PlayerGroup* group = world.GetGroupManager()->GetGroup(caster->GetGroupMemberInfo()->group_id);
+	if (!group)
+		return;
+
+	group->MGroupMembers.readlock(__FUNCTION__, __LINE__);
+	deque<GroupMemberInfo*>* members = group->GetMembers();
+	for (GroupMemberInfo* info : *members) {
+		if (luaspell->GetTargetCount() >= data->max_aoe_targets)
+			break;
+
+		if (!info || !info->client || info == caster->GetGroupMemberInfo())
+			continue;
+
+		Player* member = info->client->GetPlayer();
+		if (!member || member->GetZone() != caster->GetZone() || member->Alive())
+			continue;
+
+		if (reach > 0 && caster->GetDistance(member) > reach)
+			continue;
+
+		if (info->client->GetCurrentRez()->active)
+			continue;
+
+		AddLuaSpellTarget(luaspell, member->GetID(), false);
+	}
+	group->MGroupMembers.releasereadlock(__FUNCTION__, __LINE__);
+}
+
 void SpellProcess::GetSpellTargetsTrueAOE(LuaSpell* luaspell) {
 	if (luaspell && luaspell->caster && luaspell->spell && luaspell->spell->GetSpellData()->max_aoe_targets > 0) {
-		if(luaspell->caster->IsPlayer() && luaspell->spell->GetSpellData()->friendly_spell && luaspell->spell->GetSpellData()->affect_only_group_members) {
+		SpellData* data = luaspell->spell->GetSpellData();
+		if(IsGroupCorpseAOE(data)) {
+			if(luaspell->caster->IsPlayer())
+				GetDeadGroupTargets((Player*)luaspell->caster, luaspell);
+		}
+		else if(luaspell->caster->IsPlayer() && data->friendly_spell && data->affect_only_group_members) {
 			GetPlayerGroupTargets((Player*)luaspell->caster, luaspell->caster, luaspell);
 		}
 		else {
@@ -3653,9 +3809,10 @@ bool SpellProcess::IsSpellCancelQueued(LuaSpell* spell) {
 	return queued;
 }
 
-void SpellProcess::DeleteSpell(LuaSpell* spell)
+void SpellProcess::DeleteSpell(LuaSpell* spell, bool remove_from_queue)
 {
-	RemoveSpellFromQueue(spell->spell, spell->caster);
+	if (remove_from_queue)
+		RemoveSpellFromQueue(spell->spell, spell->caster);
 	
 	// a copied spell is freed with the LuaSpell (~LuaSpell), which DeleteActiveSpell keeps for a while
 	for (int32 id : spell->GetTargets()) {
@@ -3675,7 +3832,7 @@ void SpellProcess::DeleteSpell(LuaSpell* spell)
 void SpellProcess::SpellCannotStack(ZoneServer* zone, Client* client, Entity* caster, LuaSpell* lua_spell, LuaSpell* conflictSpell)
 {
 	LogWrite(SPELL__DEBUG, 1, "Spell", "%s cannot stack spell %s, conflicts with %s.", caster->GetName(), lua_spell->spell->GetName(), conflictSpell->spell->GetName());
-	zone->SendSpellFailedPacket(client, SPELL_ERROR_TAKE_EFFECT_MOREPOWERFUL);
+	RefuseCast(zone, client, caster, lua_spell->spell, SPELL_ERROR_TAKE_EFFECT_MOREPOWERFUL);
 	lua_spell->caster->GetZone()->GetSpellProcess()->RemoveSpellScriptTimerBySpell(lua_spell);
 	DeleteSpell(lua_spell);
 }
